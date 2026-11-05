@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from ..connect6 import Connect6
+from ..game.connect6 import Connect6
 
 
 class ResetRequest(BaseModel):
@@ -66,9 +66,9 @@ def create_app() -> FastAPI:
     async def move(request: MoveRequest):
         if game.done:
             raise HTTPException(status_code=409, detail="Game is over. Start a new game.")
-        # Check bounds before step(), whose error formatter assumes a valid column.
         if request.action >= game.size * game.size:
             raise HTTPException(status_code=400, detail="That move is off the board.")
+        
         try:
             game.step(request.action)
         except ValueError:
@@ -80,7 +80,7 @@ def create_app() -> FastAPI:
         return FileResponse(static / "index.html")
 
     app.mount("/static", StaticFiles(directory=static), name="static")
+    
     return app
-
 
 app = create_app()
