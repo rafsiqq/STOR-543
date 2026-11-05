@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connect6</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/app.js" defer></script>
+</head>
+
+<body>
+    <main>
+        <header>
+            <h1>Connect<span>6</span></h1>
+        </header>
+        <div class="layout">
+            <section class="play-area" aria-label="Game">
+                <div class="game-heading">
+                    <div>
+                        <h2 id="status" aria-live="polite">Loading game…</h2>
+                    </div><span id="turn-stone" class="turn-stone black" aria-hidden="true"></span>
+                </div>
+                <p id="error" role="alert" hidden></p>
+                <div class="board-frame">
+                    <div id="board" class="board" role="group" aria-label="Connect6 board" aria-busy="true"></div>
+                </div>
+                <div class="board-footer">
+                    <span id="move-count">0 stones played</span>
+                </div>
+            </section>
+            <aside>
+                <section class="panel">
+                    <h2>Players</h2>
+                    <label for="black-method">
+                        <span class="player-dot black"></span> Black <span class="muted">· first to play</span>
+                    </label>
+                    <select id="black-method" disabled></select>
+                    <label for="white-method"><span class="player-dot white"></span> White</label>
+                    <select id="white-method" disabled></select>
+                    <label for="size">Board size</label>
+                    <select id="size">
+                        <option value="9">9 × 9</option>
+                        <option value="13">13 × 13</option>
+                        <option value="19" selected>19 × 19</option>
+                    </select>
+                    <button id="reset" class="primary" disabled>New game</button>
+                </section>
+                <section class="panel">
+                    <p class="eyebrow">LATEST MOVES</p>
+                    <ol id="history" reversed aria-label="Recent moves"></ol>
+                    <p id="empty-history" class="hint">No moves yet.</p>
+                </section>
+            </aside>
+        </div>
+    </main>
+</body>
+
+</html>

@@ -4,11 +4,55 @@ A playable Connect6 game in Python, built as a testbed for experimenting with RL
 
 ## Quick start
 
-**Requirements:** Python 3.9+ and `numpy`
+**Requirements:** [uv](https://docs.astral.sh/uv/).
+
+### Browser interface
+
+From the repository root:
 
 ```bash
-pip install numpy
-python connect6.py
+uv sync
+uv run uvicorn src.display.server:app --reload
+```
+
+Open [localhost:8000](http://localhost:8000). Click intersections to play as
+Black and White on the same board. Black opens with one stone; subsequent turns
+use two stones. Choose a board size and click **New game** to restart.
+
+This is a local app with one shared game in memory. Refreshing the page loads
+the current game; restarting the server (including an automatic reload) clears
+it. Run a single server worker. Multiple tabs share the same game; refresh a tab
+to see moves made elsewhere.
+
+The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`. `METHODS` at
+the top of `app.js` holds each method's name, input type, and move route. Only
+human input is wired up for now; computer endpoints and agent adapters will be
+added separately.
+
+The three API routes are:
+
+| Route | Request JSON | Behavior |
+|---|---|---|
+| `GET /api/state` | — | Return the current game |
+| `POST /api/reset` | `{"size": 19}` (or `{}` for default size) | Replace the game; sizes 1–19 |
+| `POST /api/move` | `{"action": 180}` | Place one stone for the current player |
+
+Actions are zero-based flat indices: `row * size + col`. All three routes return
+the same state fields: `size`, `win_length`, `board` (0 empty, 1 Black, -1 White),
+`current_player`, `stones_left`, `move_count`, `done`, `winner` (null ongoing,
+0 draw, 1 Black, -1 White), `last_move` (`[row, col]` or null), `history`
+(`[player, row, col]` entries), and `status`.
+
+Invalid or occupied actions return 400, moves after game over return 409, and
+invalid request fields return 422. Rejected requests leave the game unchanged.
+Interactive API documentation is available at [localhost:8000/docs](http://localhost:8000/docs).
+
+Run the API tests with `uv run pytest`.
+
+### Terminal interface
+
+```bash
+uv run python src/connect6.py
 ```
 
 This starts a game where you play Black (`X`) against a simple heuristic bot playing White (`O`).
