@@ -9,7 +9,7 @@ from game.elements.action import GameAction
 from rl.elements.state import State
 
 
-class GameState(State[tuple[np.ndarray, np.ndarray]]):
+class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     board: np.ndarray | None
     _win_index: int | None = None
     
@@ -74,8 +74,12 @@ class GameState(State[tuple[np.ndarray, np.ndarray]]):
         
         player_1_pieces = np.where(flattened == 1, 1.0, 0.0).astype(dtype=np.float32)
         player_2_pieces = np.where(flattened == 2, 1.0, 0.0).astype(dtype=np.float32)
+        
+        total_cells = float(self.board.size)
+        empty_fraction = float(np.sum(flattened == 0)) / total_cells
+        empty = np.array([empty_fraction], dtype=np.float32)
 
-        self._representation = (player_1_pieces, player_2_pieces)
+        self._representation = (empty, player_1_pieces, player_2_pieces)
         
     def get_valid_actions(self, player_index: int | None = None) -> list[GameAction]:
         empty_positions = np.argwhere(self.board == 0)
