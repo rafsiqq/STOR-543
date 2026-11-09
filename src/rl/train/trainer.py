@@ -6,7 +6,7 @@ import os
 from tqdm import tqdm
 
 # internal
-from ...log import Logger
+from ..log import Logger
 from ..environment import EpisodicRLEnvironment
 from ..elements import State, Action
 from ..agent import Agent
