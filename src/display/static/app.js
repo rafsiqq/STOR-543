@@ -1,6 +1,9 @@
-// UI method registry. Add computer methods here once their API schema is ready.
+import { createGame, placeStone, statusLine } from "./game.js";
+
+// Future AI methods can use /api/move/{AI_METHOD} with the same position contract.
 const METHODS = {
-  human: { name: "Human", input: "human", route: "/api/move" },
+  human: { name: "Human", input: "human" },
+  random: { name: "Random", input: "computer", route: "/api/move/random" },
 };
 
 const LETTERS = "ABCDEFGHJKLMNOPQRST";
@@ -12,20 +15,24 @@ const selectors = {
   1: document.querySelector("#black-method"),
   [-1]: document.querySelector("#white-method"),
 };
-let state = null;
+let state = createGame(Number(size.value));
 let busy = false;
 
 for (const select of Object.values(selectors)) {
   for (const [id, method] of Object.entries(METHODS)) {
     select.add(new Option(method.name, id));
   }
-  select.addEventListener("change", render);
+  select.addEventListener("change", () => {
+    error.hidden = true;
+    render();
+    playComputerTurns();
+  });
 }
 
 async function request(route, body) {
-  const response = await fetch(route, body === undefined
-    ? { cache: "no-store" }
-    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const response = await fetch(route, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
   if (!response.ok) {
     const data = await response.json();
     throw new Error(typeof data.detail === "string" ? data.detail : "Invalid request. Check your input.");
@@ -33,13 +40,24 @@ async function request(route, body) {
   return response.json();
 }
 
-async function update(route, body) {
-  if (busy) return;
+async function playComputerTurns() {
+  if (busy || state.done || METHODS[selectors[state.current_player].value].input === "human") return;
   busy = true;
   error.hidden = true;
   render();
   try {
-    state = await request(route, body);
+    while (!state.done) {
+      const method = METHODS[selectors[state.current_player].value];
+      if (method.input === "human") break;
+      const result = await request(method.route, {
+        board: state.board,
+        current_player: state.current_player,
+        stones_left: state.stones_left,
+      });
+      // AI output is a suggestion; frontend rules check every move.
+      placeStone(state, result.action);
+      render();
+    }
   } catch (cause) {
     error.textContent = cause.message;
     error.hidden = false;
@@ -54,12 +72,7 @@ function render() {
   reset.disabled = busy;
   size.disabled = busy;
   for (const select of Object.values(selectors)) select.disabled = busy;
-  if (!state) {
-    if (!busy) document.querySelector("#status").textContent = "Start a new game to play.";
-    return;
-  }
-
-  document.querySelector("#status").textContent = state.status;
+  document.querySelector("#status").textContent = statusLine(state);
   document.querySelector("#move-count").textContent = `${state.move_count} ${state.move_count === 1 ? "stone" : "stones"} played`;
   const indicator = document.querySelector("#turn-stone");
   indicator.className = `turn-stone ${state.current_player === 1 ? "black" : "white"}`;
@@ -111,17 +124,23 @@ board.addEventListener("click", (event) => {
   const point = event.target.closest("button[data-action]");
   if (!point || point.disabled || busy || !state || state.done) return;
   const method = METHODS[selectors[state.current_player].value];
-  if (method.input === "human") update(method.route, { action: Number(point.dataset.action) });
-});
-
-reset.addEventListener("click", () => update("/api/reset", { size: Number(size.value) }));
-
-update("/api/state").then(() => {
-  if (state) {
-    // Retain a board size set through the API, even if it isn't a preset.
-    if (![...size.options].some((option) => Number(option.value) === state.size)) {
-      size.add(new Option(`${state.size} × ${state.size}`, state.size));
-    }
-    size.value = String(state.size);
+  if (method.input !== "human") return;
+  try {
+    placeStone(state, Number(point.dataset.action));
+    error.hidden = true;
+    render();
+    playComputerTurns();
+  } catch (cause) {
+    error.textContent = cause.message;
+    error.hidden = false;
   }
 });
+
+reset.addEventListener("click", () => {
+  state = createGame(Number(size.value));
+  error.hidden = true;
+  render();
+  playComputerTurns();
+});
+
+render();

@@ -19,35 +19,41 @@ Open [localhost:8000](http://localhost:8000). Click intersections to play as
 Black and White on the same board. Black opens with one stone; subsequent turns
 use two stones. Choose a board size and click **New game** to restart.
 
-This is a local app with one shared game in memory. Refreshing the page loads
-the current game; restarting the server (including an automatic reload) clears
-it. Run a single server worker. Multiple tabs share the same game; refresh a tab
-to see moves made elsewhere.
+Each browser tab owns its game in memory. Refreshing starts a new game; tabs
+are independent, and restarting the server does not clear an open tab's game.
+The frontend handles turns, move validation, history, wins, and draws. Human
+moves and resets need no API calls. Select **Random** for either player to
+request computer moves, one stone at a time (including two-stone turns).
 
-The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`. `METHODS` at
-the top of `app.js` holds each method's name, input type, and move route. Only
-human input is wired up for now; computer endpoints and agent adapters will be
-added separately.
+The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`.
+`game.js` owns the browser's game rules; `app.js` renders the game and requests
+AI suggestions. Its `METHODS` registry holds each method's name, input type,
+and (for computer methods) move route.
 
-The three API routes are:
+The application routes are `GET /` for the UI and `POST /api/move/random`
+for a stateless random move suggestion. `/static/` serves frontend assets.
+There are no state/reset endpoints or server-owned games. Future methods can
+add `POST /api/move/{AI_METHOD}` using the same contract.
 
-| Route | Request JSON | Behavior |
-|---|---|---|
-| `GET /api/state` | — | Return the current game |
-| `POST /api/reset` | `{"size": 19}` (or `{}` for default size) | Replace the game; sizes 1–19 |
-| `POST /api/move` | `{"action": 180}` | Place one stone for the current player |
+Example request to `/api/move/random`:
 
-Actions are zero-based flat indices: `row * size + col`. All three routes return
-the same state fields: `size`, `win_length`, `board` (0 empty, 1 Black, -1 White),
-`current_player`, `stones_left`, `move_count`, `done`, `winner` (null ongoing,
-0 draw, 1 Black, -1 White), `last_move` (`[row, col]` or null), `history`
-(`[player, row, col]` entries), and `status`.
+```json
+{"board": [[1, -1], [0, -1]], "current_player": 1, "stones_left": 2}
+```
 
-Invalid or occupied actions return 400, moves after game over return 409, and
-invalid request fields return 422. Rejected requests leave the game unchanged.
-Interactive API documentation is available at [localhost:8000/docs](http://localhost:8000/docs).
+Response: `{"action": 2}`. Actions are zero-based flat indices: `row * size + col`.
+The board is square, size 1–19, with 0 empty, 1 Black, and -1 White.
+`current_player` is 1 or -1; `stones_left` is 1 or 2. A full board returns
+`{"action": null}`. Invalid request structure returns 422.
 
-Run the API tests with `uv run pytest`.
+The backend validates the payload shape, then chooses an empty intersection;
+it does not verify game history, turn legality, or winners, and never applies
+the move. The frontend checks and applies suggestions using the same rules as
+human moves. This trusts the browser, which is appropriate for this demo.
+Python environments used for training and terminal play keep their own rules.
+
+Run the API tests with `uv run pytest`. Run the frontend rules tests with
+`node --test tests/display/test_game.mjs` (Node.js 22.7+).
 
 ### Terminal interface
 

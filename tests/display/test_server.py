@@ -10,70 +10,64 @@ def client():
         yield client
 
 
-def place(client, action):
-    response = client.post('/api/move', json={'action': action})
-    assert response.status_code == 200, response.text
-    return response.json()
+def position(board):
+    return {"board": board, "current_player": 1, "stones_left": 1}
 
 
-def test_opening_and_two_stone_turns(client):
-    initial = client.get('/api/state').json()
-    assert (initial['size'], initial['current_player'], initial['stones_left']) == (19, 1, 1)
-    for action, player, left in [(0, -1, 2), (19, -1, 1), (20, 1, 2)]:
-        state = place(client, action)
-        assert (state['current_player'], state['stones_left']) == (player, left)
-    assert state == client.get('/api/state').json()
-    assert set(initial) == set(state)
+def test_move_uses_only_supplied_position(client):
+    first = position([[1, -1], [0, -1]])
+    second = position([[0, 1], [-1, 1]])
+    for payload, action in [(first, 2), (second, 0), (first, 2)]:
+        response = client.post('/api/move/random', json=payload)
+        assert response.status_code == 200, response.text
+        assert response.json() == {"action": action}
 
 
-@pytest.mark.parametrize('action,status', [(0, 400), (361, 400), (-1, 422), (1.5, 422), (True, 422), ('1', 422)])
-def test_invalid_moves_do_not_change_state(client, action, status):
-    before = place(client, 0)
-    response = client.post('/api/move', json={'action': action})
-    assert response.status_code == status, response.text
-    assert before == client.get('/api/state').json()
+def test_repeated_requests_do_not_advance_game(client):
+    payload = position([[0]])
+    for _ in range(3):
+        assert client.post('/api/move/random', json=payload).json() == {"action": 0}
+    with TestClient(create_app()) as other:
+        assert other.post('/api/move/random', json=payload).json() == {"action": 0}
 
 
-def test_reset(client):
-    place(client, 0)
-    response = client.post('/api/reset', json={'size': 9})
-    assert response.status_code == 200
-    state = response.json()
-    assert len(state['board']) == 9
-    assert (state['move_count'], state['history'], state['last_move']) == (0, [], None)
-    assert state == client.get('/api/state').json()
-    assert client.post('/api/reset', json={}).json()['size'] == 19
+def test_full_board_has_no_suggestion(client):
+    assert client.post('/api/move/random', json=position([[1]])).json() == {"action": None}
 
 
-@pytest.mark.parametrize('size', [0, 20, 2.5, True])
-def test_invalid_reset_leaves_game_unchanged(client, size):
-    before = place(client, 0)
-    assert client.post('/api/reset', json={'size': size}).status_code == 422
-    assert before == client.get('/api/state').json()
+def test_does_not_enforce_turn_history_or_check_wins(client):
+    board = [[1] * 6 for _ in range(6)]
+    board[5][5] = 0
+    payload = {"board": board, "current_player": -1, "stones_left": 2}
+    assert client.post('/api/move/random', json=payload).json() == {"action": 35}
 
 
-def test_win_on_first_stone_ends_turn_immediately(client):
-    client.post('/api/reset', json={'size': 9})
-    # Black builds A1:F1; white's dispersed stones cannot form a line.
-    for action in [0, 9, 11, 1, 2, 13, 15, 3, 4, 18, 20]:
-        place(client, action)
-    state = place(client, 5)
-    assert state['done']
-    assert (state['winner'], state['stones_left']) == (1, 1)
-    assert client.post('/api/move', json={'action': 6}).status_code == 409
-    assert state == client.get('/api/state').json()
+@pytest.mark.parametrize('board', [[], [[]], [[0, 0]], [[0], [0, 0]], [[2]], [[True]], [[0.5]], [['0']], [[0] * 20] * 20])
+def test_invalid_board_shape_or_values(client, board):
+    assert client.post('/api/move/random', json=position(board)).status_code == 422
 
 
-def test_draw(client):
-    client.post('/api/reset', json={'size': 1})
-    state = place(client, 0)
-    assert state['done']
-    assert state['winner'] == 0
+@pytest.mark.parametrize('field,value', [
+    ('current_player', 0), ('current_player', True), ('current_player', '1'),
+    ('stones_left', 0), ('stones_left', 3), ('stones_left', 1.5), ('stones_left', True),
+])
+def test_invalid_position_fields(client, field, value):
+    payload = position([[0]])
+    payload[field] = value
+    assert client.post('/api/move/random', json=payload).status_code == 422
+
+
+def test_only_expected_application_routes(client):
+    assert {route.path for route in client.app.routes} == {'/', '/api/move/random', '/static'}
+    assert client.get('/api/state').status_code == 404
+    assert client.post('/api/reset', json={}).status_code == 404
+    assert client.post('/api/move', json={}).status_code == 404
+    assert client.post('/api/move/unknown', json=position([[0]])).status_code == 404
 
 
 def test_static_frontend(client):
     assert 'Connect6' in client.get('/').text
-    for path, content_type in [('app.js', 'javascript'), ('style.css', 'text/css')]:
+    for path, content_type in [('app.js', 'javascript'), ('game.js', 'javascript'), ('style.css', 'text/css')]:
         response = client.get(f'/static/{path}')
         assert response.status_code == 200
         assert content_type in response.headers['content-type']
