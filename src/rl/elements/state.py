@@ -1,23 +1,32 @@
 # builtin
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 # external
+from pydantic import BaseModel
 
 # internal
 from .action import Action
 
-class State(ABC):
-    def __init__(self):
-        self.representation: Any = None
-        self.terminal: bool = False
+
+T = TypeVar('T')
+
+class State(ABC, BaseModel, Generic[T]):
+    terminal: bool = False
+    _representation: T | None = None
+    
+    def model_post_init(self, context):
+        self._post_init(context)
         self._set_state_representation()
     
-    def is_terminal(self) -> bool:
-        return self.terminal
+    def get_representation(self) -> T:
+        if self._representation is None:
+            raise RuntimeError("Tried to access state with no representation")
+        
+        return self._representation
     
-    def get_representation(self) -> Any:
-        return self.representation
+    def _post_init(self, context: Any):
+        pass
     
     @abstractmethod
     def _set_state_representation(self):
