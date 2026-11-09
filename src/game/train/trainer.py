@@ -28,9 +28,12 @@ class GameTrainer(EpisodicTrainer):
         
     def _before_episode(self):
         self._current_player: int = 1
+        self._turn_moves_left: int = 1
         self._agent.set_player_index(self._current_player)
-        # TODO: this may need to be updated, let's think about it not sure yet
-        self._previous_record: tuple[int, GameState, GameAction, float] | None = None
+        self._previous_record: dict[int, tuple[GameState, GameAction, float] | None] = {
+            1: None,
+            2: None
+        }
         
     def _update_train(
         self, 
@@ -40,6 +43,7 @@ class GameTrainer(EpisodicTrainer):
         new_state: GameState, 
         reward: float
     ):
+        # TODO: modify this to take the current player's previous record
         if self._previous_record is not None:
             prev_player, prev_state, prev_action, prev_reward = self._previous_record
 
@@ -55,9 +59,12 @@ class GameTrainer(EpisodicTrainer):
             diagnostics = self._agent.improve(state, action, new_state, reward)
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
         else:
-            self._previous_record = (action.get_player_index(), state, action, reward)
+            self._previous_record[action.player_index] = (state, action, reward)
     
-    # TODO: update this to work with the connect 6 dynamics
     def _after_step(self):
-        self._current_player = 2 if (self._current_player == 1) else 1
-        self._agent.set_player_index(self._current_player)
+        self._turn_moves_left -= 1
+        
+        if self._turn_moves_left == 0:
+            self._current_player = 2 if (self._current_player == 1) else 1
+            self._agent.set_player_index(self._current_player)
+            self._turn_moves_left = 2
