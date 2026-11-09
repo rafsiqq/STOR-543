@@ -1,0 +1,1 @@
+from .connect6 import GameEnvironment
