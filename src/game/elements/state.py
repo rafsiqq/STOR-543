@@ -11,7 +11,7 @@ from rl.elements.state import State
 
 class GameState(State[tuple[np.ndarray, np.ndarray]]):
     board: np.ndarray | None
-    _win_index: int = -1
+    _win_index: int | None = None
     
     def _post_init(self, _):
         if self.board is None:
@@ -21,7 +21,7 @@ class GameState(State[tuple[np.ndarray, np.ndarray]]):
         
     def _check_if_won(self):
         self.terminal = False
-        self._win_index = -1
+        self._win_index = None
 
         size = self.board.shape[0]
         for row in range(size):
@@ -42,7 +42,7 @@ class GameState(State[tuple[np.ndarray, np.ndarray]]):
 
         if not (self.board == 0).any():
             self.terminal = True
-            self._win_index = 0
+            self._win_index = None
 
     def _in_bounds(self, row: int, col: int) -> bool:
         size = self.board.shape[0]
@@ -81,3 +81,6 @@ class GameState(State[tuple[np.ndarray, np.ndarray]]):
         empty_positions = np.argwhere(self.board == 0)
         player_id = -1 if player_index is None else int(player_index)
         return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
+    
+    def get_win_index(self) -> int | None:
+        return self._win_index
