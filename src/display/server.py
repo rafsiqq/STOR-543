@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from ..game.connect6 import Connect6
+from .connect6 import Connect6
 
 
 class ResetRequest(BaseModel):

@@ -8,7 +8,7 @@ from rl.elements.action import Action
 
 
 
-class PlayerMove(Action):
+class GameAction(Action):
     player_index: int
     move: tuple[int, int]
     
