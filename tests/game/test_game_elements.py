@@ -4,7 +4,7 @@ import numpy as np
 
 from src.game.constants import BOARD_SIZE, DRAW_REWARD, LOSS_REWARD, WIN_COUNT, WIN_REWARD
 from src.game.elements import GameAction, GameState
-from src.game.elements.reward import GameRewardSignal
+from src.game.elements.reward import GameReward
 from src.game.environment import GameEnvironment
 
 
@@ -40,7 +40,7 @@ class GameElementsTests(unittest.TestCase):
         self.assertEqual(current.get_win_index(), 1)
         self.assertEqual(reward, WIN_REWARD)
         self.assertEqual(
-            GameRewardSignal().get_reward(current, current, GameAction(2, (1, 0))),
+            GameReward().get_reward(current, current, GameAction(2, (1, 0))),
             LOSS_REWARD,
         )
 
@@ -53,7 +53,7 @@ class GameElementsTests(unittest.TestCase):
         self.assertIsNone(current.get_win_index())
         self.assertEqual(current.get_valid_actions(), [])
         self.assertEqual(
-            GameRewardSignal().get_reward(previous, current, GameAction(1, (1, 1))),
+            GameReward().get_reward(previous, current, GameAction(1, (1, 1))),
             DRAW_REWARD,
         )
 

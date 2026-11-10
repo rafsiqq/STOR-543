@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
+from src.rl.elements.reward import Reward
 from src.rl.elements import State, Action
 from src.rl.agent import Policy
 
@@ -26,5 +27,5 @@ class OptimizationMethod(ABC):
         pass
     
     @abstractmethod
-    def improve(self, old_state: State, action: Action, new_state: State, reward: float, next_action: Action | None = None) -> dict:
+    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None = None) -> dict:
         pass

@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from src.rl.elements import State, Action
+from src.rl.elements import State, Action, Reward
 from src.rl.agent.policies.policy import Policy
 from src.rl.agent.value_function import ValueFunction
 from src.rl.agent.action_value_function import ActionValueFunction
@@ -52,5 +52,5 @@ class Agent(ABC):
     def reset(self):
         self.optimization_method.reset()
     
-    def improve(self, old_state: State, action: Action, new_state: State, reward: float, next_action: Action | None) -> dict:
+    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None) -> dict:
         return self.optimization_method.improve(old_state, action, new_state, reward, next_action)

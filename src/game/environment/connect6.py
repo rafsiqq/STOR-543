@@ -5,7 +5,7 @@ import numpy as np
 
 # internal
 from src.game.elements.action import GameAction
-from src.game.elements.reward import GameRewardSignal
+from src.game.elements.reward import GameReward
 from src.game.elements.state import GameState
 from src.rl.environment.environment import EpisodicRLEnvironment
 
@@ -14,9 +14,6 @@ class GameEnvironment(EpisodicRLEnvironment):
     def __init__(self):
         super().__init__()
           
-    def _setup_reward_signal(self):
-        self.reward_signal: GameRewardSignal = GameRewardSignal()
-    
     def reset(self) -> GameState:
         self.history: list[GameState] = []
         self.current_state: GameState = GameState()
@@ -24,14 +21,14 @@ class GameEnvironment(EpisodicRLEnvironment):
         
         return self.current_state
     
-    def step(self, action: GameAction) -> tuple[GameState, float]:
+    def step(self, action: GameAction) -> tuple[GameState, GameReward]:
         row, col = self._validate_action(action)
         
         new_board = self.current_state.board.copy()
         new_board[row, col] = action.player_index
         
         new_state = GameState(board=new_board)
-        reward = self.reward_signal.get_reward(self.current_state, new_state, action)
+        reward = self._get_reward(self.current_state, new_state, action)
         
         self.history.append(new_state)
         self.current_state = new_state
@@ -42,6 +39,9 @@ class GameEnvironment(EpisodicRLEnvironment):
         rows, cols = board.shape
         
         return 0 <= row < rows and 0 <= col < cols
+
+    def _get_reward(self, _old_state: GameState, new_state: GameState, _action: GameAction) -> GameReward:
+        return GameReward(new_state)
 
     def _validate_action(self, action: GameAction) -> tuple[int, int]:
         if self.current_state is None:

@@ -4,7 +4,7 @@
 import numpy as np
 
 # internal
-from src.rl.elements import State, Action
+from src.rl.elements import State, Action, Reward
 from src.rl.agent import ParametrizedPolicy, ValueFunction
 from src.rl.optimization.policy_gradient.policy_gradient_method import PolicyGradientMethod
 
@@ -36,12 +36,13 @@ class OneStepActorCritic(PolicyGradientMethod):
     def reset(self):
         self._policy_discount = 1.0
     
-    def improve(self, old_state: State, action: Action, new_state: State, reward: float, next_action: Action | None = None) -> dict:
+    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None = None) -> dict:
         value_previous = self._value_function.evaluate_state(old_state)
+        reward_value = reward.get_reward_from(old_state, action)
         if new_state.is_terminal():
-            target = reward
+            target = reward_value
         elif next_action is not None:
-            target = reward + self._discount * self._value_function.evaluate_state(new_state)
+            target = reward_value + self._discount * self._value_function.evaluate_state(new_state)
         else:
             raise RuntimeError("Next action not provided for update that requires that record")
         

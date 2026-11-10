@@ -8,7 +8,7 @@ from tqdm import tqdm
 # internal
 from src.rl.log import Logger
 from src.rl.environment import EpisodicRLEnvironment
-from src.rl.elements import State, Action
+from src.rl.elements import State, Action, Reward
 from src.rl.agent import Agent
 
 
@@ -84,7 +84,7 @@ class EpisodicTrainer(ABC):
         state: State, 
         action: Action, 
         new_state: State, 
-        reward: float
+        reward: Reward
     ):
         diagnostics = self._agent.improve(state, action, new_state, reward)
         self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
@@ -95,7 +95,7 @@ class EpisodicTrainer(ABC):
         state: State, 
         action: Action, 
         new_state: State, 
-        reward: float
+        reward: Reward
     ):
         diagnostics = self._agent.improve(state, action, new_state, reward)
         self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)

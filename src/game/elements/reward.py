@@ -3,25 +3,40 @@
 # external
 
 # internal
-from src.rl.elements import RewardSignal
-from src.game.elements.action import GameAction
-from src.game.elements.state import GameState
+from src.rl.elements import Reward
+from src.game.elements.state import GameState, GameAction
 from src.game.constants import WIN_REWARD, DRAW_REWARD, LOSS_REWARD
 
 
-class GameRewardSignal(RewardSignal):
-    def __init__(self):
-        super().__init__()
-    
-    def get_reward(self, _: GameState, new_state: GameState, action: GameAction) -> float:
+class GameReward(Reward):
+    def __init__(self, new_state: GameState):
+        self.player_1_reward: int = 0.0
+        self.player_2_reward: int = 0.0
+        
         if new_state.is_terminal():
             win_index = new_state.get_win_index()
-            if win_index is not None:
-                if win_index == action.player_index:
-                    return WIN_REWARD
-                else:
-                    return LOSS_REWARD
             
-            return DRAW_REWARD
+            if win_index is not None:
+                if win_index == 1:
+                    self.player_1_reward = WIN_REWARD
+                    self.player_2_reward = LOSS_REWARD
+                else:
+                    self.player_1_reward = LOSS_REWARD
+                    self.player_2_reward = WIN_REWARD
+            else:
+                self.player_1_reward = DRAW_REWARD
+                self.player_2_reward = DRAW_REWARD
         
-        return 0.0
+    def get_reward_for(self, player_index: int) -> int:
+        if player_index == 1:
+            return self.player_1_reward
+        elif player_index == 2:
+            return self.player_2_reward
+        else:
+            raise ValueError(f"Invalid player index: {player_index}")
+        
+    def get_reward_from(self, state: GameState, action: GameAction):
+        if not state.get_player_index() == action.player_index:
+            raise RuntimeError("Mismatched player index reward evaluation")
+        
+        return self.get_reward_for(state.get_player_index())
