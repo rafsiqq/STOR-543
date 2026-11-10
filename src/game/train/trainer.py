@@ -11,8 +11,9 @@ from src.game.agent import GameAgent
 
 
 class GameTrainer(EpisodicTrainer):
-    def __init__(self, save_path: str, mode: Literal["policy", "action_value"]):
+    def __init__(self, save_path: str, mode: Literal["policy", "action_value"], **agent_kwargs):
         self._mode: Literal["policy", "action_value"] = mode
+        self._agent_kwargs = dict(agent_kwargs)
         self._current_player = 1
         super().__init__(save_path)
 
@@ -22,8 +23,9 @@ class GameTrainer(EpisodicTrainer):
     def _setup_agent(self):
         self._agent: GameAgent = GameAgent(
             player_index=self._current_player, 
-            weights_path=f"{self._save_path}/parameters", 
-            mode=self._mode
+            weights_path=f"{self._save_path}/parameters",
+            mode=self._mode,
+            **self._agent_kwargs,
         )
         
     def _before_episode(self):

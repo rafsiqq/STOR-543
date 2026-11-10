@@ -1,6 +1,6 @@
 # builtin
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, Mapping
         
 # external
 
@@ -20,42 +20,54 @@ class GameAgent(Agent):
     def __init__(
         self, 
         player_index: int, 
-        weights_path: str, 
-        mode: Literal["policy", "action_value"]
+        weights_path: str | None = None,
+        mode: Literal["policy", "action_value"] = "policy",
+        *,
+        policy_kwargs: Mapping[str, Any] | None = None,
+        optimization_kwargs: Mapping[str, Any] | None = None,
+        value_function_kwargs: Mapping[str, Any] | None = None,
+        q_function_kwargs: Mapping[str, Any] | None = None,
     ):
         super().__init__()
+        
+        if mode not in ("policy", "action_value"):
+            raise ValueError(f"Unknown agent mode: {mode!r}; expected 'policy' or 'action_value'")
+        if mode == "policy" and q_function_kwargs:
+            raise ValueError("q_function_kwargs requires action_value mode")
+        if mode == "action_value" and value_function_kwargs:
+            raise ValueError("value_function_kwargs requires policy mode")
+        
         self._player_index: int = player_index
         self._mode: Literal["policy", "action_value"] = mode
 
         if mode == "action_value":
-            self._q_function = GameQFunction(player_index=player_index)
+            self._q_function = GameQFunction(player_index=player_index, **(q_function_kwargs or {}))
             self._policy = GameEpsilonGreedyPolicy(
                 player_index=player_index, 
                 q_function=self._q_function, 
-                epsilon=0.2,
-                epsilon_min=0.01,
-                epsilon_decay=0.999
+                **{"epsilon": 0.2, "epsilon_min": 0.01, "epsilon_decay": 0.999, **(policy_kwargs or {})},
             )
             self._optimization_method = OneStepTDActionValue(
                 policy=self._policy, 
                 q_function=self._q_function, 
-                discount=0.99, 
-                step_size=0.01
+                **{"discount": 0.99, "step_size": 0.01, **(optimization_kwargs or {})},
             )
             self._value_function = None
         else:
-            self._policy = GameParametrizedPolicy(player_index=player_index)
-            self._value_function = GameValueFunction(player_index=player_index)
+            self._policy = GameParametrizedPolicy(player_index=player_index, **(policy_kwargs or {}))
+            self._value_function = GameValueFunction(player_index=player_index, **(value_function_kwargs or {}))
             self._optimization_method = OneStepActorCritic(
                 policy=self._policy, 
                 value_function=self._value_function, 
-                discount=0.99, 
-                policy_step_size=0.02, 
-                value_step_size=0.02
+                **{
+                    "discount": 0.99, "policy_step_size": 0.02, "value_step_size": 0.02,
+                    **(optimization_kwargs or {}),
+                },
             )
             self._q_function = None
 
-        self.load_parameters(weights_path)
+        if weights_path is not None:
+            self.load_parameters(weights_path)
     
     @property
     def policy(self) -> GameParametrizedPolicy | GameEpsilonGreedyPolicy:

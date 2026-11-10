@@ -69,8 +69,25 @@ Run the training script as a module from the repository root so that Python
 can resolve the project's `src.` imports:
 
 ```bash
-uv run python -m scripts.train_connect6
+uv run python -m scripts.train configs/one_step_actor_critic.yaml
 ```
+
+Use `configs/one_step_td_action_value.yaml` for epsilon-greedy action-value
+training. Each config contains `save_path`, `num_episodes`, and `mode` (`policy`
+or `action_value`). `policy_kwargs` and `optimization_kwargs` are forwarded to
+the selected policy and optimizer constructors, overriding the existing defaults.
+Unknown constructor arguments raise an error. The actor-critic policy currently
+has no additional constructor options; its learning rates belong in
+`optimization_kwargs`.
+
+`value_function_kwargs` and `q_function_kwargs` can also forward constructor
+options to the corresponding component; both are empty with the current models.
+Player indices and component dependencies are supplied by the agent.
+
+Paths are relative to the working directory. By default, training loads existing
+parameters from `<save_path>/parameters` when available and saves results there.
+The trainer always uses that parameter directory; `weights_path` is not a config
+option. Use a new `save_path` to start a fresh run.
 
 ## The rules
 

@@ -1,0 +1,10 @@
+save_path: runs/one_step_td_action_value
+num_episodes: 100
+mode: action_value
+policy_kwargs:
+  epsilon: 0.2
+  epsilon_min: 0.01
+  epsilon_decay: 0.999
+optimization_kwargs:
+  discount: 0.99
+  step_size: 0.01

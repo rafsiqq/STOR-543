@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.115",
     "matplotlib>=3.11.2",
     "numpy>=2.4.6",
+    "pyyaml>=6.0.3",
     "tqdm>=4.70.1",
     "uvicorn>=0.34",
 ]

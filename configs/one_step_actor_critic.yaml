@@ -1,0 +1,8 @@
+save_path: runs/one_step_actor_critic
+num_episodes: 100
+mode: policy
+policy_kwargs: {}
+optimization_kwargs:
+  discount: 0.99
+  policy_step_size: 0.02
+  value_step_size: 0.02
