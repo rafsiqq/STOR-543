@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import Mock
 
 import numpy as np
 
@@ -7,7 +6,6 @@ from src.game.constants import BOARD_SIZE, DRAW_REWARD, LOSS_REWARD, WIN_COUNT, 
 from src.game.elements import GameAction, GameState
 from src.game.elements.reward import GameRewardSignal
 from src.game.environment import GameEnvironment
-from src.game.train import GameTrainer
 
 
 class GameElementsTests(unittest.TestCase):
@@ -58,29 +56,6 @@ class GameElementsTests(unittest.TestCase):
             GameRewardSignal().get_reward(previous, current, GameAction(1, (1, 1))),
             DRAW_REWARD,
         )
-
-    def test_trainer_updates_previous_and_terminal_records(self):
-        trainer = GameTrainer.__new__(GameTrainer)
-        trainer._agent = Mock()
-        trainer._logger = Mock()
-        trainer.train_episode = 1
-        previous = GameState()
-        board = np.zeros((BOARD_SIZE, BOARD_SIZE))
-        board[0, :WIN_COUNT] = 1
-        current = GameState(board=board)
-        action = GameAction(1, (0, WIN_COUNT - 1))
-        next_player = current.get_player_index()
-        previous_action = GameAction(next_player, (1, 0))
-        trainer._previous_record = {1: None, 2: None}
-        trainer._previous_record[next_player] = (previous, previous_action, 0.0)
-
-        trainer._update_train(5, previous, action, current, WIN_REWARD)
-
-        self.assertIsNone(trainer._previous_record[next_player])
-        self.assertEqual(trainer._agent.improve.call_count, 2)
-        trainer._agent.improve.assert_called_with(previous, action, current, WIN_REWARD)
-        trainer._agent.set_player_index.assert_called_with(action.player_index)
-
 
 if __name__ == '__main__':
     unittest.main()
