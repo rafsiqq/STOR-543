@@ -6,6 +6,7 @@ import os
 from tqdm import tqdm
 
 # internal
+from src.rl.train import StepHistory
 from src.rl.log import Logger
 from src.rl.environment import EpisodicRLEnvironment
 from src.rl.elements import State, Action, Reward
@@ -46,8 +47,10 @@ class EpisodicTrainer(ABC):
             action = self._agent.decide_train(state)
         
             new_state, reward = self._environment.step(action)
+            self._step_history.append_next(state, action, reward)
             
             if new_state.is_terminal():
+                self._step_history.append_terminal(new_state)
                 self._update_terminal(
                     step=step_count,
                     state=state,
@@ -76,7 +79,7 @@ class EpisodicTrainer(ABC):
         self._after_episode()
     
     def _before_episode(self):
-        return
+        self._step_history: StepHistory = StepHistory()
     
     def _update_terminal(
         self, 
