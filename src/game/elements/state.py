@@ -72,12 +72,12 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         stones = int(np.count_nonzero(self.board))
         self._player_index = 1 if stones == 0 or ((stones - 1) // 2) % 2 else 2
             
-    def get_valid_actions(self, player_index: int | None = None) -> list[GameAction]:
+    def get_valid_actions(self) -> list[GameAction]:
         if self.is_terminal():
             return []
         
         empty_positions = np.argwhere(self.board == 0)
-        player_id = self.get_player_index() if player_index is None else int(player_index)
+        player_id = self.get_player_index()
         
         return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
     

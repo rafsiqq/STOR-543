@@ -34,7 +34,7 @@ class GameEpsilonGreedyPolicy(ActionValuePolicy):
         self._player_index = player_index
 
     def choose_action(self, state: GameState) -> GameAction:
-        valid_actions = state.get_valid_actions(self._player_index)
+        valid_actions = state.get_valid_actions()
         if len(valid_actions) == 0:
             raise ValueError("No valid actions available for selection")
 
@@ -50,7 +50,7 @@ class GameEpsilonGreedyPolicy(ActionValuePolicy):
         return GameAction(self._player_index, (int(row), int(col)))
 
     def choose_action_inference(self, state: GameState) -> GameAction:
-        valid_actions = state.get_valid_actions(self._player_index)
+        valid_actions = state.get_valid_actions()
         if len(valid_actions) == 0:
             raise ValueError("No valid actions available for selection")
 

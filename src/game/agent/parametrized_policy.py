@@ -27,7 +27,7 @@ class GameParametrizedPolicy(ParametrizedPolicy):
         embedding = self._get_player_representation(empty_copy, player_1_copy, player_2_copy)
         preferences = self._weights.T @ embedding
         
-        valid_actions = state.get_valid_actions(self._player_index)
+        valid_actions = state.get_valid_actions()
         action_mask = self._get_action_mask(valid_actions)
         
         return self._select_softmax(preferences, action_mask)
@@ -79,7 +79,7 @@ class GameParametrizedPolicy(ParametrizedPolicy):
         
         preferences = self._weights.T @ embedding
         
-        valid_actions = state.get_valid_actions(self._player_index)
+        valid_actions = state.get_valid_actions()
         action_mask = self._get_action_mask(valid_actions)
         
         masked_prefs = np.where(action_mask.astype(bool), preferences, -np.inf)
@@ -116,4 +116,3 @@ class GameParametrizedPolicy(ParametrizedPolicy):
             raise FileNotFoundError(f"Policy weights file not found: {p}")
         self._weights = np.load(p)
         print(f"Successfully loaded policy weights from {p}")
-        

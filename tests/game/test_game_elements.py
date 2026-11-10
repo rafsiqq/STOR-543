@@ -14,7 +14,7 @@ class GameElementsTests(unittest.TestCase):
     def test_generated_action_can_step_without_mutating_previous_state(self):
         environment = GameEnvironment()
         previous = environment.reset()
-        action = previous.get_valid_actions(player_index=1)[0]
+        action = previous.get_valid_actions()[0]
 
         current, reward = environment.step(action)
 

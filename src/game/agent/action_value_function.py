@@ -49,7 +49,7 @@ class GameQFunction(ActionValueFunction):
 
         prefs_masked = np.full(POLICY_OUT_DIM, -np.inf, dtype=np.float32)
 
-        valid_actions = state.get_valid_actions(self._player_index)
+        valid_actions = state.get_valid_actions()
         for a in valid_actions:
             index = a.flattened_index()
             prefs_masked[index] = self.evaluate(state, a)

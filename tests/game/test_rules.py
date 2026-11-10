@@ -104,7 +104,6 @@ def test_wins_in_all_directions_and_at_edges(player, length, start, direction):
     assert state.is_terminal()
     assert state.get_win_index() == player
     assert state.get_valid_actions() == []
-    assert state.get_valid_actions(player) == []
 
 
 @pytest.mark.parametrize('direction', [(0, 1), (1, 0), (1, 1), (-1, 1)])
@@ -157,7 +156,6 @@ def test_legal_actions_features_and_history_after_multiple_moves():
         actions = state.get_valid_actions()
         assert {action.move for action in actions} == set(map(tuple, np.argwhere(state.board == 0)))
         assert all(action.player_index == player for action in actions)
-        assert all(action.player_index == 2 for action in state.get_valid_actions(2))
         state, _ = environment.step(GameAction(player, move))
         empty, black, white = state.get_representation()
         np.testing.assert_allclose(empty, [np.count_nonzero(state.board == 0) / state.board.size])
