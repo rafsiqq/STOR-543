@@ -37,7 +37,7 @@ class GameTrainer(EpisodicTrainer):
             2: None
         }
         
-    def _update_train(
+    def _update_nonterminal(
         self, 
         step: int, 
         state: GameState, 
@@ -62,6 +62,16 @@ class GameTrainer(EpisodicTrainer):
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
         else:
             self._previous_record[action.player_index] = (state, action, reward)
+    
+    def _update_terminal(
+        self, 
+        step: int, 
+        state: GameState, 
+        action: GameAction, 
+        new_state: GameState, 
+        reward: float
+    ):
+        return super()._update_terminal(step, state, action, new_state, reward)
     
     def _after_step(self):
         self._turn_moves_left -= 1

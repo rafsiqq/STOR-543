@@ -34,16 +34,17 @@ class OneStepTDActionValue(ActionValueMethod):
     def reset(self):
         return
 
-    def improve(self, old_state: State, action: Action, new_state: State, reward: float) -> dict:
+    def improve(self, old_state: State, action: Action, new_state: State, reward: float, next_action: Action | None = None) -> dict:
         q_previous = float(self._q_function.evaluate(old_state, action))
 
         if new_state.is_terminal():
             target = reward
-        else:
-            next_action = self._policy.choose_action(new_state)
+        elif next_action is not None:
             q_next = float(self._q_function.evaluate(new_state, next_action))
             target = reward + self._discount * q_next
-
+        else:
+            raise RuntimeError("Next action not provided for update that requires that record")
+        
         delta = target - q_previous
 
         grad = self._q_function.get_gradient(old_state, action)

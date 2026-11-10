@@ -36,12 +36,14 @@ class OneStepActorCritic(PolicyGradientMethod):
     def reset(self):
         self._policy_discount = 1.0
     
-    def improve(self, old_state: State, action: Action, new_state: State, reward: float) -> dict:
+    def improve(self, old_state: State, action: Action, new_state: State, reward: float, next_action: Action | None = None) -> dict:
         value_previous = self._value_function.evaluate_state(old_state)
         if new_state.is_terminal():
             target = reward
-        else:
+        elif next_action is not None:
             target = reward + self._discount * self._value_function.evaluate_state(new_state)
+        else:
+            raise RuntimeError("Next action not provided for update that requires that record")
         
         delta = target - value_previous
 

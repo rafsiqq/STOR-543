@@ -46,14 +46,23 @@ class EpisodicTrainer(ABC):
             action = self._agent.decide_train(state)
         
             new_state, reward = self._environment.step(action)
-
-            self._update_train(
-                step=step_count,
-                state=state,
-                action=action,
-                new_state=new_state,
-                reward=reward
-            )
+            
+            if new_state.is_terminal():
+                self._update_terminal(
+                    step=step_count,
+                    state=state,
+                    action=action,
+                    new_state=new_state,
+                    reward=reward
+                )
+            else:
+                self._update_nonterminal(
+                    step=step_count,
+                    state=state,
+                    action=action,
+                    new_state=new_state,
+                    reward=reward
+                )
         
             state = new_state
             step_count += 1
@@ -69,7 +78,18 @@ class EpisodicTrainer(ABC):
     def _before_episode(self):
         return
     
-    def _update_train(
+    def _update_terminal(
+        self, 
+        step: int, 
+        state: State, 
+        action: Action, 
+        new_state: State, 
+        reward: float
+    ):
+        diagnostics = self._agent.improve(state, action, new_state, reward)
+        self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
+    
+    def _update_nonterminal(
         self, 
         step: int, 
         state: State, 
