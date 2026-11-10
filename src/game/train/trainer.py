@@ -51,11 +51,11 @@ class GameTrainer(EpisodicTrainer):
             diagnostics = self._agent.improve(prev_state, prev_action, new_state, prev_reward)
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
 
-            self._agent.set_player_index(action.get_player_index())
+            self._agent.set_player_index(action.player_index)
             self._previous_record[next_index] = None
 
         if new_state.is_terminal():
-            self._agent.set_player_index(action.get_player_index())
+            self._agent.set_player_index(action.player_index)
             diagnostics = self._agent.improve(state, action, new_state, reward)
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
         else:

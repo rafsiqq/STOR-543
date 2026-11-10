@@ -10,20 +10,20 @@ from src.rl.elements.state import State
 
 
 class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
-    board: np.ndarray | None = None
-    _player_index: int | None = None
-    _win_index: int | None = None
-    
-    def _post_init(self, _):
-        if self.board is None:
-            self.board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    def __init__(self, board: np.ndarray | None = None):
+        if board is None:
+            self.board: np.ndarray = np.zeros((BOARD_SIZE, BOARD_SIZE))
+        else:
+            self.board: np.ndarray = board
 
-        self._calculate_player_index()    
-        self._check_if_won()
+        super().__init__()
         
+        self._calculate_player_index()
+        self._check_if_won()
+         
     def _check_if_won(self):
-        self.terminal = False
-        self._win_index = None
+        self._terminal = False
+        self._win_index: int | None = None
 
         size = self.board.shape[0]
         for row in range(size):
@@ -38,12 +38,12 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
 
                     count = self._count_direction(row, col, d_row, d_col)
                     if count >= WIN_COUNT:
-                        self.terminal = True
+                        self._terminal = True
                         self._win_index = player
                         return
 
         if not (self.board == 0).any():
-            self.terminal = True
+            self._terminal = True
             self._win_index = None
 
     def _in_bounds(self, row: int, col: int) -> bool:
@@ -74,13 +74,18 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         
         if player_1_count == player_2_count:
             if player_1_count % 2 == 0:
-                self._player_index = 1
+                self._player_index: int = 1
             else:
-                self._player_index = 2
+                self._player_index: int = 2
         elif player_1_count > player_2_count:
-            self._player_index = 1
+            self._player_index: int = 1
         else:
-            self._player_index = 2
+            self._player_index: int = 2
+            
+    def get_valid_actions(self, player_index: int | None = None) -> list[GameAction]:
+        empty_positions = np.argwhere(self.board == 0)
+        player_id = -1 if player_index is None else int(player_index)
+        return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
     
     def _set_state_representation(self):
         if self.board is None:
@@ -97,10 +102,6 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
 
         self._representation = (empty, player_1_pieces, player_2_pieces)
         
-    def get_valid_actions(self, player_index: int | None = None) -> list[GameAction]:
-        empty_positions = np.argwhere(self.board == 0)
-        player_id = -1 if player_index is None else int(player_index)
-        return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
     
     def get_win_index(self) -> int | None:
         return self._win_index

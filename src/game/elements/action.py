@@ -1,4 +1,5 @@
 # builtin
+from dataclasses import dataclass
 
 # external
 
@@ -8,6 +9,7 @@ from src.rl.elements.action import Action
 
 
 
+@dataclass(frozen=True)
 class GameAction(Action):
     player_index: int
     move: tuple[int, int]

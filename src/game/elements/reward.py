@@ -17,7 +17,7 @@ class GameRewardSignal(RewardSignal):
         if new_state.is_terminal():
             win_index = new_state.get_win_index()
             if win_index is not None:
-                if win_index == action.get_player_index():
+                if win_index == action.player_index:
                     return WIN_REWARD
                 else:
                     return LOSS_REWARD
