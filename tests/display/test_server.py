@@ -5,8 +5,8 @@ from src.display.server import create_app
 
 
 @pytest.fixture
-def client():
-    with TestClient(create_app()) as client:
+def client(tmp_path):
+    with TestClient(create_app(config_dir=tmp_path)) as client:
         yield client
 
 
@@ -23,11 +23,11 @@ def test_move_uses_only_supplied_position(client):
         assert response.json() == {"action": action}
 
 
-def test_repeated_requests_do_not_advance_game(client):
+def test_repeated_requests_do_not_advance_game(client, tmp_path):
     payload = position([[0]])
     for _ in range(3):
         assert client.post('/api/move/random', json=payload).json() == {"action": 0}
-    with TestClient(create_app()) as other:
+    with TestClient(create_app(config_dir=tmp_path)) as other:
         assert other.post('/api/move/random', json=payload).json() == {"action": 0}
 
 
@@ -58,7 +58,7 @@ def test_invalid_position_fields(client, field, value):
 
 
 def test_only_expected_application_routes(client):
-    assert {route.path for route in client.app.routes} == {'/', '/api/move/random', '/static'}
+    assert {route.path for route in client.app.routes} == {'/', '/api/methods', '/api/move/{method_id}', '/static'}
     assert client.get('/api/state').status_code == 404
     assert client.post('/api/reset', json={}).status_code == 404
     assert client.post('/api/move', json={}).status_code == 404

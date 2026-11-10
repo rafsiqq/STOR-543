@@ -22,18 +22,20 @@ use two stones. Choose a board size and click **New game** to restart.
 Each browser tab owns its game in memory. Refreshing starts a new game; tabs
 are independent, and restarting the server does not clear an open tab's game.
 The frontend handles turns, move validation, history, wins, and draws. Human
-moves and resets need no API calls. Select **Random** for either player to
-request computer moves, one stone at a time (including two-stone turns).
+moves and resets need no API calls. Select **Random**, **Actor Critic**, or
+**TD Action Value** for either player to request computer moves, one stone at a
+time (including two-stone turns). Trained models require a 19×19 board; their
+options are disabled on smaller boards.
 
 The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`.
 `game.js` owns the browser's game rules; `app.js` renders the game and requests
-AI suggestions. Its `METHODS` registry holds each method's name, input type,
-and (for computer methods) move route.
+AI suggestions. It fetches the method catalog from `GET /api/methods` to populate
+the player selectors, including method names, move routes, and supported sizes.
 
-The application routes are `GET /` for the UI and `POST /api/move/random`
-for a stateless random move suggestion. `/static/` serves frontend assets.
-There are no state/reset endpoints or server-owned games. Future methods can
-add `POST /api/move/{AI_METHOD}` using the same contract.
+The application routes are `GET /` for the UI, `GET /api/methods` for discovery,
+and `POST /api/move/{method_id}` for stateless move suggestions. The built-in
+`random` method works on all supported sizes. `/static/` serves frontend assets.
+There are no state/reset endpoints or server-owned games.
 
 Example request to `/api/move/random`:
 
@@ -46,11 +48,39 @@ The board is square, size 1–19, with 0 empty, 1 Black, and -1 White.
 `current_player` is 1 or -1; `stones_left` is 1 or 2. A full board returns
 `{"action": null}`. Invalid request structure returns 422.
 
-The backend validates the payload shape, then chooses an empty intersection;
-it does not verify game history, turn legality, or winners, and never applies
-the move. The frontend checks and applies suggestions using the same rules as
-human moves. This trusts the browser, which is appropriate for this demo.
+The backend validates the payload shape and never applies the suggested move.
+Random chooses an empty intersection. Trained models use the Python game state
+and return `null` for terminal positions; they reject unsupported board sizes
+with 422. The frontend checks and applies suggestions using the same rules as
+human moves. Requests are trusted to describe the current turn accurately.
 Python environments used for training and terminal play keep their own rules.
+
+### Configuring web players
+
+The server loads every `.yaml` or `.yml` file in `configs/routes/` at startup.
+For example:
+
+```yaml
+id: actor_critic
+name: Actor Critic
+run_dir: runs/one_step_actor_critic
+mode: policy
+board_sizes: [19]
+```
+
+This exposes `/api/move/actor_critic` and adds **Actor Critic** to both player
+selectors. `mode` is `policy` or `action_value`; `run_dir` is relative to the
+repository root, or an absolute path. Weights load from `<run_dir>/parameters`.
+The current model architecture supports only `board_sizes: [19]`.
+
+Add another file with a unique `id` and restart the server to expose another
+trained run. No frontend edits are needed. `human` and `random` are reserved
+built-in IDs. Invalid configs, missing checkpoints, and incompatible or
+nonfinite weights stop startup with the config filename in the error.
+
+Models are cached at startup separately for Black and White. Browser values
+`1`/`-1` are converted to training values `1`/`2` during inference. Training does
+not change the server's cached weights; restart to load a newer checkpoint.
 
 Run the API tests with `uv run pytest`. Run the frontend rules tests with
 `node --test tests/display/test_game.mjs` (Node.js 22.7+).

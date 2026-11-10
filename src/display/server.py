@@ -1,13 +1,16 @@
 """Serve the demo UI and stateless, single-stone move suggestions."""
 
 from pathlib import Path
+from contextlib import asynccontextmanager
 from random import choice
 from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
+
+from src.display.methods import PROJECT_ROOT, builtin_methods, load_methods
 
 
 Cell = Annotated[int, Field(ge=-1, le=1, strict=True)]
@@ -32,12 +35,33 @@ class MoveResponse(BaseModel):
     action: int | None
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Connect6", docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(config_dir: str | Path | None = None) -> FastAPI:
+    directory = Path(config_dir) if config_dir is not None else PROJECT_ROOT / 'configs' / 'routes'
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.methods = load_methods(directory)
+        try:
+            yield
+        finally:
+            app.state.methods.clear()
+
+    app = FastAPI(title="Connect6", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     static = Path(__file__).parent / "static"
 
-    @app.post("/api/move/random", response_model=MoveResponse)
-    async def move(request: MoveRequest):
+    @app.get('/api/methods')
+    def methods():
+        return builtin_methods() + [method.metadata() for method in app.state.methods.values()]
+
+    @app.post("/api/move/{method_id}", response_model=MoveResponse)
+    def move(method_id: str, request: MoveRequest):
+        if method_id != 'random':
+            method = app.state.methods.get(method_id)
+            if method is None:
+                raise HTTPException(status_code=404, detail='Unknown method')
+            if len(request.board) not in method.config.board_sizes:
+                raise HTTPException(status_code=422, detail=f'{method.config.name} requires a 19 × 19 board')
+            return MoveResponse(action=method.suggest(request.board, request.current_player))
         size = len(request.board)
         actions = [
             row * size + col

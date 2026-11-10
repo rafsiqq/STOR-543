@@ -1,10 +1,6 @@
 import { createGame, placeStone, statusLine } from "./game.js";
 
-// Future AI methods can use /api/move/{AI_METHOD} with the same position contract.
-const METHODS = {
-  human: { name: "Human", input: "human" },
-  random: { name: "Random", input: "computer", route: "/api/move/random" },
-};
+let METHODS = {};
 
 const LETTERS = "ABCDEFGHJKLMNOPQRST";
 const board = document.querySelector("#board");
@@ -17,16 +13,37 @@ const selectors = {
 };
 let state = createGame(Number(size.value));
 let busy = false;
+let ready = false;
 
 for (const select of Object.values(selectors)) {
-  for (const [id, method] of Object.entries(METHODS)) {
-    select.add(new Option(method.name, id));
-  }
   select.addEventListener("change", () => {
     error.hidden = true;
     render();
     playComputerTurns();
   });
+}
+
+async function initializeMethods() {
+  try {
+    const response = await fetch('/api/methods');
+    if (!response.ok) throw new Error('Could not load available players. Refresh to retry.');
+    METHODS = Object.fromEntries((await response.json()).map(method => [method.id, method]));
+  } catch (cause) {
+    // Local human play remains usable if method discovery is unavailable.
+    METHODS = { human: { name: 'Human', input: 'human', board_sizes: Array.from({ length: 19 }, (_, i) => i + 1) } };
+    error.textContent = cause.message;
+    error.hidden = false;
+  }
+  for (const select of Object.values(selectors)) {
+    for (const [id, method] of Object.entries(METHODS)) {
+      const label = method.board_sizes.length === 1
+        ? `${method.name} (${method.board_sizes[0]} × ${method.board_sizes[0]})` : method.name;
+      select.add(new Option(label, id));
+    }
+    select.value = 'human';
+  }
+  ready = true;
+  render();
 }
 
 async function request(route, body) {
@@ -41,7 +58,7 @@ async function request(route, body) {
 }
 
 async function playComputerTurns() {
-  if (busy || state.done || METHODS[selectors[state.current_player].value].input === "human") return;
+  if (!ready || busy || state.done || METHODS[selectors[state.current_player].value].input === "human") return;
   busy = true;
   error.hidden = true;
   render();
@@ -69,9 +86,15 @@ async function playComputerTurns() {
 
 function render() {
   board.setAttribute("aria-busy", String(busy));
-  reset.disabled = busy;
-  size.disabled = busy;
-  for (const select of Object.values(selectors)) select.disabled = busy;
+  reset.disabled = busy || !ready;
+  size.disabled = busy || !ready;
+  for (const select of Object.values(selectors)) {
+    select.disabled = busy || !ready;
+    for (const option of select.options) {
+      option.disabled = !METHODS[option.value].board_sizes.includes(state.size);
+    }
+    if (select.selectedOptions[0]?.disabled) select.value = 'human';
+  }
   document.querySelector("#status").textContent = statusLine(state);
   document.querySelector("#move-count").textContent = `${state.move_count} ${state.move_count === 1 ? "stone" : "stones"} played`;
   const indicator = document.querySelector("#turn-stone");
@@ -99,7 +122,7 @@ function render() {
     const last = state.last_move?.[0] === row && state.last_move?.[1] === col;
     point.className = ["point", row === 0 && "top", col === 0 && "left",
       row === state.size - 1 && "bottom", col === state.size - 1 && "right", last && "last"].filter(Boolean).join(" ");
-    point.disabled = busy || state.done || value !== 0 || method.input !== "human";
+    point.disabled = !ready || busy || state.done || value !== 0 || method?.input !== "human";
     point.setAttribute("aria-label", `${LETTERS[col]}${row + 1}: ${value === 1 ? "Black" : value === -1 ? "White" : "empty"}${last ? ", last move" : ""}`);
     point.replaceChildren();
     if (value !== 0) {
@@ -143,4 +166,4 @@ reset.addEventListener("click", () => {
   playComputerTurns();
 });
 
-render();
+initializeMethods();
