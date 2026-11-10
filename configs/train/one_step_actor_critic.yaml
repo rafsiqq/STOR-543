@@ -4,5 +4,5 @@ mode: policy
 policy_kwargs: {}
 optimization_kwargs:
   discount: 0.99
-  policy_step_size: 0.02
-  value_step_size: 0.02
+  policy_step_size: 0.001
+  value_step_size: 0.001
