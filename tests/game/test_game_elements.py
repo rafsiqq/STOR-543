@@ -31,6 +31,8 @@ class GameElementsTests(unittest.TestCase):
         environment = GameEnvironment()
         board = np.zeros((BOARD_SIZE, BOARD_SIZE))
         board[0, :WIN_COUNT - 1] = 1
+        board[2, :3] = 2
+        board[4, :3] = 2
         environment.current_state = GameState(board=board)
 
         current, reward = environment.step(GameAction(1, (0, WIN_COUNT - 1)))

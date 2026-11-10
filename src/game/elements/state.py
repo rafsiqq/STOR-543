@@ -69,22 +69,16 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         return not (self._in_bounds(back_row, back_col) and int(self.board[back_row, back_col]) == player)
     
     def _calculate_player_index(self):
-        player_1_count = np.sum(np.where(self.board == 1, 1, 0))
-        player_2_count = np.sum(np.where(self.board == 2, 1, 0))
-        
-        if player_1_count == player_2_count:
-            if player_1_count % 2 == 0:
-                self._player_index: int = 1
-            else:
-                self._player_index: int = 2
-        elif player_1_count > player_2_count:
-            self._player_index: int = 1
-        else:
-            self._player_index: int = 2
+        stones = int(np.count_nonzero(self.board))
+        self._player_index = 1 if stones == 0 or ((stones - 1) // 2) % 2 else 2
             
     def get_valid_actions(self, player_index: int | None = None) -> list[GameAction]:
+        if self.is_terminal():
+            return []
+        
         empty_positions = np.argwhere(self.board == 0)
-        player_id = -1 if player_index is None else int(player_index)
+        player_id = self.get_player_index() if player_index is None else int(player_index)
+        
         return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
     
     def _set_state_representation(self):

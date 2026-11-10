@@ -26,7 +26,7 @@ class GameQFunction(ActionValueFunction):
         empty, player_1, player_2 = state.get_representation()
         empty_copy, player_1_copy, player_2_copy = empty.copy(), player_1.copy(), player_2.copy()
         
-        index = action.get_flattened_index()
+        index = action.flattened_index()
         if self._player_index == 1:
             player_1_copy[index] = 1.0
         else:
@@ -51,7 +51,7 @@ class GameQFunction(ActionValueFunction):
 
         valid_actions = state.get_valid_actions(self._player_index)
         for a in valid_actions:
-            index = a.get_flattened_index()
+            index = a.flattened_index()
             prefs_masked[index] = self.evaluate(state, a)
 
         return prefs_masked
@@ -63,7 +63,7 @@ class GameQFunction(ActionValueFunction):
         empty, player_1, player_2 = state.get_representation()
         empty_copy, player_1_copy, player_2_copy = empty.copy(), player_1.copy(), player_2.copy()
         
-        index = action.get_flattened_index()
+        index = action.flattened_index()
         if self._player_index == 1:
             player_1_copy[index] = 1.0
         else:

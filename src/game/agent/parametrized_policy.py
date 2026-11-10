@@ -42,7 +42,7 @@ class GameParametrizedPolicy(ParametrizedPolicy):
         mask = np.zeros(POLICY_OUT_DIM, dtype=np.float32)
         
         for action in valid_actions:
-            row, col = action.get_move()
+            row, col = action.move
             idx = row * BOARD_SIZE + col
             if 0 <= idx < POLICY_OUT_DIM:
                 mask[idx] = 1.0
@@ -94,7 +94,7 @@ class GameParametrizedPolicy(ParametrizedPolicy):
         probs = exps / np.sum(exps)
         
         one_hot = np.zeros_like(probs)
-        index = action.get_flattened_index()
+        index = action.flattened_index()
         one_hot[index] = 1.0
         
         grad_W = np.outer(embedding, (one_hot - probs))

@@ -25,18 +25,9 @@ class GameEnvironment(EpisodicRLEnvironment):
         return self.current_state
     
     def step(self, action: GameAction) -> tuple[GameState, float]:
-        new_board: np.ndarray = self.current_state.board.copy()
+        row, col = self._validate_action(action)
         
-        row, col = action.move
-
-        if not self._move_in_bounds(row, col, new_board):
-            print("[WARN][ENV] Selected out-of-bounds move")
-            return (self.current_state, 0.0)
-
-        if new_board[row, col] != 0:
-            print("[WARN][ENV] Selected invalid move, action masking is likely faulty?")
-            return (self.current_state, 0.0)
-
+        new_board = self.current_state.board.copy()
         new_board[row, col] = action.player_index
         
         new_state = GameState(board=new_board)
@@ -51,3 +42,37 @@ class GameEnvironment(EpisodicRLEnvironment):
         rows, cols = board.shape
         
         return 0 <= row < rows and 0 <= col < cols
+
+    def _validate_action(self, action: GameAction) -> tuple[int, int]:
+        if self.current_state is None:
+            raise RuntimeError("Reset the environment before taking an action")
+        if self.current_state.is_terminal():
+            raise ValueError("Cannot take an action after the game has ended")
+        if not isinstance(action, GameAction):
+            raise ValueError("Action must be a GameAction")
+        if (
+            isinstance(action.player_index, (bool, np.bool_))
+            or not isinstance(action.player_index, (int, np.integer))
+            or action.player_index not in (1, 2)
+        ):
+            raise ValueError("Player index must be 1 or 2")
+        if action.player_index != self.current_state.get_player_index():
+            raise ValueError("Action player does not match the current player")
+        if not isinstance(action.move, tuple) or len(action.move) != 2:
+            raise ValueError("Move must be a pair of integer coordinates")
+        
+        row, col = action.move
+        
+        if any(
+            isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
+            for value in (row, col)
+        ):
+            raise ValueError("Move coordinates must be integers")
+
+        if not self._move_in_bounds(row, col, self.current_state.board):
+            raise ValueError("Move is out of bounds")
+
+        if self.current_state.board[row, col] != 0:
+            raise ValueError("Move targets an occupied cell")
+        
+        return row, col
