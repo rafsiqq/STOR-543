@@ -4,10 +4,10 @@
 import numpy as np
 
 # internal
-from ...rl.agent import ActionValuePolicy
-from .action_value_function import GameQFunction
-from ..elements import GameState, GameAction
-from ..constants import BOARD_SIZE
+from src.rl.agent import ActionValuePolicy
+from src.game.agent.action_value_function import GameQFunction
+from src.game.elements import GameState, GameAction
+from src.game.constants import BOARD_SIZE
 
 
 class GameEpsilonGreedyPolicy(ActionValuePolicy):

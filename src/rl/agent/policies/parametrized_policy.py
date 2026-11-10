@@ -5,8 +5,8 @@ from abc import abstractmethod
 import numpy as np
 
 # internal
-from ...elements import State, Action
-from .policy import Policy
+from src.rl.elements import State, Action
+from src.rl.agent.policies.policy import Policy
 
 
 class ParametrizedPolicy(Policy):

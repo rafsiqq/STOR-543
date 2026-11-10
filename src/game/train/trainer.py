@@ -4,10 +4,10 @@ from typing import Literal
 # external
 
 # internal
-from ...rl.train import EpisodicTrainer
-from ..elements import GameState, GameAction
-from ..environment import GameEnvironment
-from ..agent import GameAgent
+from src.rl.train import EpisodicTrainer
+from src.game.elements import GameState, GameAction
+from src.game.environment import GameEnvironment
+from src.game.agent import GameAgent
 
 
 class GameTrainer(EpisodicTrainer):
@@ -44,7 +44,6 @@ class GameTrainer(EpisodicTrainer):
         reward: float
     ):
         next_index = new_state.get_player_index()
-        # TODO: modify this to take the current player's previous record
         if self._previous_record[next_index] is not None:
             prev_state, prev_action, prev_reward = self._previous_record[next_index]
 

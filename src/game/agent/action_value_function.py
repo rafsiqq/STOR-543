@@ -5,9 +5,9 @@ import numpy as np
 from pathlib import Path
 
 # internal
-from ...rl.agent.action_value_function import ActionValueFunction
-from ..elements import GameState, GameAction
-from ..constants import FEATURE_IN_DIM, POLICY_OUT_DIM
+from src.rl.agent.action_value_function import ActionValueFunction
+from src.game.elements import GameState, GameAction
+from src.game.constants import FEATURE_IN_DIM, POLICY_OUT_DIM
 
 
 class GameQFunction(ActionValueFunction):

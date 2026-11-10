@@ -3,8 +3,8 @@
 # external
 
 # internal
-from game.constants import BOARD_SIZE
-from rl.elements.action import Action
+from src.game.constants import BOARD_SIZE
+from src.rl.elements.action import Action
 
 
 

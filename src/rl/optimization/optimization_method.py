@@ -4,8 +4,8 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from ..elements import State, Action
-from ..agent import Policy
+from src.rl.elements import State, Action
+from src.rl.agent import Policy
 
 
 class OptimizationMethod(ABC):

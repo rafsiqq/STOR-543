@@ -6,9 +6,9 @@ from pathlib import Path
 
 
 # internal
-from ...rl.agent import ValueFunction
-from ..elements import GameState
-from ..constants import FEATURE_IN_DIM
+from src.rl.agent import ValueFunction
+from src.game.elements import GameState
+from src.game.constants import FEATURE_IN_DIM
 
 
 class GameValueFunction(ValueFunction):

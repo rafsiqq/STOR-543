@@ -5,9 +5,9 @@ import numpy as np
 from pathlib import Path
 
 # internal
-from ...rl.agent import ParametrizedPolicy
-from ..constants import FEATURE_IN_DIM, POLICY_OUT_DIM, BOARD_SIZE
-from ..elements import GameState, GameAction
+from src.rl.agent import ParametrizedPolicy
+from src.game.constants import FEATURE_IN_DIM, POLICY_OUT_DIM, BOARD_SIZE
+from src.game.elements import GameState, GameAction
 
 
 class GameParametrizedPolicy(ParametrizedPolicy):

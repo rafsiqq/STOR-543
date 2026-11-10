@@ -3,10 +3,10 @@
 # external
 
 # internal
-from ...rl.elements import RewardSignal
-from .action import GameAction
-from .state import GameState
-from ..constants import WIN_REWARD, DRAW_REWARD, LOSS_REWARD
+from src.rl.elements import RewardSignal
+from src.game.elements.action import GameAction
+from src.game.elements.state import GameState
+from src.game.constants import WIN_REWARD, DRAW_REWARD, LOSS_REWARD
 
 
 class GameRewardSignal(RewardSignal):

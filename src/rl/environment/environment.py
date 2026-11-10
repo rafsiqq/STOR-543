@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from ..elements import State, Action
+from src.rl.elements import State, Action
 
 
 class EpisodicRLEnvironment(ABC):

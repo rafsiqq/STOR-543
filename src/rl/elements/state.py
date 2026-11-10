@@ -6,7 +6,7 @@ from typing import Any, Generic, TypeVar
 from pydantic import BaseModel
 
 # internal
-from .action import Action
+from src.rl.elements.action import Action
 
 
 T = TypeVar('T')

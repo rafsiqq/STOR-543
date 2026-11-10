@@ -4,8 +4,8 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from .state import State
-from .action import Action
+from src.rl.elements.state import State
+from src.rl.elements.action import Action
 
 
 class RewardSignal(ABC):

@@ -3,8 +3,8 @@ from abc import abstractmethod
 # external
 
 # internal
-from ...agent import ValueFunction, ParametrizedPolicy
-from ..optimization_method import OptimizationMethod
+from src.rl.agent import ValueFunction, ParametrizedPolicy
+from src.rl.optimization.optimization_method import OptimizationMethod
 
 
 class PolicyGradientMethod(OptimizationMethod):

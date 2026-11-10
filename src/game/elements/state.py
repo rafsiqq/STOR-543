@@ -4,13 +4,13 @@
 import numpy as np
 
 # internal
-from game.constants import BOARD_SIZE, DIRECTIONS, WIN_COUNT
-from game.elements.action import GameAction
-from rl.elements.state import State
+from src.game.constants import BOARD_SIZE, DIRECTIONS, WIN_COUNT
+from src.game.elements.action import GameAction
+from src.rl.elements.state import State
 
 
 class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
-    board: np.ndarray | None
+    board: np.ndarray | None = None
     _player_index: int | None = None
     _win_index: int | None = None
     

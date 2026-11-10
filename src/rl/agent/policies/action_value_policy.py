@@ -4,9 +4,9 @@ from abc import abstractmethod
 # external
 
 # internal
-from ..action_value_function import ActionValueFunction
-from ...elements import State, Action
-from .policy import Policy
+from src.rl.agent.action_value_function import ActionValueFunction
+from src.rl.elements import State, Action
+from src.rl.agent.policies.policy import Policy
 
 class ActionValuePolicy(Policy):
     

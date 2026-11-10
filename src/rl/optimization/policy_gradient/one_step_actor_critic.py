@@ -4,9 +4,9 @@
 import numpy as np
 
 # internal
-from ...elements import State, Action
-from ...agent import ParametrizedPolicy, ValueFunction
-from .policy_gradient_method import PolicyGradientMethod
+from src.rl.elements import State, Action
+from src.rl.agent import ParametrizedPolicy, ValueFunction
+from src.rl.optimization.policy_gradient.policy_gradient_method import PolicyGradientMethod
 
 
 class OneStepActorCritic(PolicyGradientMethod):

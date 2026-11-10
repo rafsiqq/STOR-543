@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 # internal
-from ..elements import State, Action
+from src.rl.elements import State, Action
 
 
 class ActionValueFunction(ABC):

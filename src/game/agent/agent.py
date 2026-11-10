@@ -5,15 +5,15 @@ from typing import Literal
 # external
 
 # internal
-from ...rl.agent import Agent
-from ...rl.optimization import OptimizationMethod, OneStepActorCritic, OneStepTDActionValue
+from src.rl.agent import Agent
+from src.rl.optimization import OptimizationMethod, OneStepActorCritic, OneStepTDActionValue
 
-from .epsilon_greedy_policy import GameEpsilonGreedyPolicy
-from .parametrized_policy import GameParametrizedPolicy
-from .value_function import GameValueFunction
-from .action_value_function import GameQFunction
+from src.game.agent.epsilon_greedy_policy import GameEpsilonGreedyPolicy
+from src.game.agent.parametrized_policy import GameParametrizedPolicy
+from src.game.agent.value_function import GameValueFunction
+from src.game.agent.action_value_function import GameQFunction
 
-from ..elements import GameState, GameAction
+from src.game.elements import GameState, GameAction
 
 
 class GameAgent(Agent):

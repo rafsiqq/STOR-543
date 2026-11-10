@@ -4,8 +4,8 @@ from abc import abstractmethod
 # external
 
 # internal
-from ...agent import ActionValueFunction, ActionValuePolicy
-from ..optimization_method import OptimizationMethod
+from src.rl.agent import ActionValueFunction, ActionValuePolicy
+from src.rl.optimization.optimization_method import OptimizationMethod
 
 class ActionValueMethod(OptimizationMethod):
     def __init__(self, discount: float, step_size: float):

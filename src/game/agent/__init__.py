@@ -1,2 +1,2 @@
-from .agent import GameAgent
-from .action_value_function import GameQFunction
+from src.game.agent.agent import GameAgent
+from src.game.agent.action_value_function import GameQFunction

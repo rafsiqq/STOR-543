@@ -1,1 +1,1 @@
-from .environment import EpisodicRLEnvironment
+from src.rl.environment.environment import EpisodicRLEnvironment

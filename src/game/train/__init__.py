@@ -1,1 +1,1 @@
-from .trainer import GameTrainer
+from src.game.train.trainer import GameTrainer

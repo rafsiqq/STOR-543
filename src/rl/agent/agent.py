@@ -4,11 +4,11 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from ..elements import State, Action
-from .policies.policy import Policy
-from .value_function import ValueFunction
-from .action_value_function import ActionValueFunction
-from ..optimization import OptimizationMethod
+from src.rl.elements import State, Action
+from src.rl.agent.policies.policy import Policy
+from src.rl.agent.value_function import ValueFunction
+from src.rl.agent.action_value_function import ActionValueFunction
+from src.rl.optimization import OptimizationMethod
 
 
 class Agent(ABC):

@@ -6,10 +6,10 @@ import os
 from tqdm import tqdm
 
 # internal
-from ..log import Logger
-from ..environment import EpisodicRLEnvironment
-from ..elements import State, Action
-from ..agent import Agent
+from src.rl.log import Logger
+from src.rl.environment import EpisodicRLEnvironment
+from src.rl.elements import State, Action
+from src.rl.agent import Agent
 
 
 class EpisodicTrainer(ABC):

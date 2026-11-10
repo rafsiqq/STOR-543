@@ -4,10 +4,10 @@
 import numpy as np
 
 # internal
-from game.elements.action import GameAction
-from game.elements.reward import GameRewardSignal
-from game.elements.state import GameState
-from rl.environment.environment import EpisodicRLEnvironment
+from src.game.elements.action import GameAction
+from src.game.elements.reward import GameRewardSignal
+from src.game.elements.state import GameState
+from src.rl.environment.environment import EpisodicRLEnvironment
 
 
 class GameEnvironment(EpisodicRLEnvironment):
@@ -39,7 +39,7 @@ class GameEnvironment(EpisodicRLEnvironment):
 
         new_board[row, col] = action.player_index
         
-        new_state = GameState(new_board)
+        new_state = GameState(board=new_board)
         reward = self.reward_signal.get_reward(self.current_state, new_state, action)
         
         self.history.append(new_state)

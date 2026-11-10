@@ -63,6 +63,15 @@ uv run python src/connect6.py
 
 This starts a game where you play Black (`X`) against a simple heuristic bot playing White (`O`).
 
+### Training
+
+Run the training script as a module from the repository root so that Python
+can resolve the project's `src.` imports:
+
+```bash
+uv run python -m scripts.train_connect6
+```
+
 ## The rules
 
 Connect6 is a tic-tac-toe variant played on a grid (19×19 by default).
@@ -133,7 +142,7 @@ Smaller boards (e.g. `--size 13`) make for quicker games.
 Agents are just functions: `agent(game) -> action`, where `action` is a flat board index (`row * size + col`).
 
 ```python
-from connect6 import Connect6, play_game, evaluate, random_agent, heuristic_agent
+from src.display.connect6 import Connect6, play_game, evaluate, random_agent, heuristic_agent
 
 # Watch one game
 play_game(heuristic_agent, random_agent, size=15)

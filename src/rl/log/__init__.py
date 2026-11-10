@@ -1,1 +1,1 @@
-from .logger import Logger
+from src.rl.log.logger import Logger

@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 
 # internal
-from ...elements import State, Action
-from ...agent import ActionValuePolicy, ActionValueFunction
-from .action_value_method import ActionValueMethod
+from src.rl.elements import State, Action
+from src.rl.agent import ActionValuePolicy, ActionValueFunction
+from src.rl.optimization.action_value.action_value_method import ActionValueMethod
 
 
 class OneStepTDActionValue(ActionValueMethod):
