@@ -11,12 +11,14 @@ from rl.elements.state import State
 
 class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     board: np.ndarray | None
+    _player_index: int | None = None
     _win_index: int | None = None
     
     def _post_init(self, _):
         if self.board is None:
             self.board = np.zeros((BOARD_SIZE, BOARD_SIZE))
-            
+
+        self._calculate_player_index()    
         self._check_if_won()
         
     def _check_if_won(self):
@@ -66,6 +68,20 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         back_col = col - d_col
         return not (self._in_bounds(back_row, back_col) and int(self.board[back_row, back_col]) == player)
     
+    def _calculate_player_index(self):
+        player_1_count = np.sum(np.where(self.board == 1, 1, 0))
+        player_2_count = np.sum(np.where(self.board == 2, 1, 0))
+        
+        if player_1_count == player_2_count:
+            if player_1_count % 2 == 0:
+                self._player_index = 1
+            else:
+                self._player_index = 2
+        elif player_1_count > player_2_count:
+            self._player_index = 1
+        else:
+            self._player_index = 2
+    
     def _set_state_representation(self):
         if self.board is None:
             raise RuntimeError("Tried to use GameState.board, but was None")
@@ -88,3 +104,9 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     
     def get_win_index(self) -> int | None:
         return self._win_index
+    
+    def get_player_index(self) -> int:
+        if self._player_index is None:
+            raise RuntimeError("Tried to access GameState._player_index prior to initalization")
+        
+        return self._player_index

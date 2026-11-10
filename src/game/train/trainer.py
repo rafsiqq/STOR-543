@@ -43,16 +43,17 @@ class GameTrainer(EpisodicTrainer):
         new_state: GameState, 
         reward: float
     ):
+        next_index = new_state.get_player_index()
         # TODO: modify this to take the current player's previous record
-        if self._previous_record is not None:
-            prev_player, prev_state, prev_action, prev_reward = self._previous_record
+        if self._previous_record[next_index] is not None:
+            prev_state, prev_action, prev_reward = self._previous_record[next_index]
 
-            self._agent.set_player_index(prev_player)
+            self._agent.set_player_index(next_index)
             diagnostics = self._agent.improve(prev_state, prev_action, new_state, prev_reward)
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
 
             self._agent.set_player_index(action.get_player_index())
-            self._previous_record = None
+            self._previous_record[next_index] = None
 
         if new_state.is_terminal():
             self._agent.set_player_index(action.get_player_index())
