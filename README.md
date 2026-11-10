@@ -69,10 +69,10 @@ Run the training script as a module from the repository root so that Python
 can resolve the project's `src.` imports:
 
 ```bash
-uv run python -m scripts.train configs/one_step_actor_critic.yaml
+uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 ```
 
-Use `configs/one_step_td_action_value.yaml` for epsilon-greedy action-value
+Use `configs/train/one_step_td_action_value.yaml` for epsilon-greedy action-value
 training. Each config contains `save_path`, `num_episodes`, and `mode` (`policy`
 or `action_value`). `policy_kwargs` and `optimization_kwargs` are forwarded to
 the selected policy and optimizer constructors, overriding the existing defaults.
