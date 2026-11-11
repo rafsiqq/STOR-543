@@ -17,9 +17,12 @@ class StepHistory:
             
         self.history.insert(0, StepRecord(state, action, reward))
         
-    def append_terminal(self, terminal_state: State):
+    def append_terminal(self, terminal_state: State, override_reward: Reward | None = None):
         if len(self.history) > 0:
-            self.history[0].set_terminal_state(terminal_state)
+            self.history[0].set_terminal_state(terminal_state, override_reward)
         
-    def get_update_ready_steps(self) -> list[StepRecord]:
+    def get_update_steps(self) -> list[StepRecord]:
         return [record for record in self.history if record.is_update_ready()]
+    
+    def get_unprocessed_update_steps(self) -> list[StepRecord]:
+        return [record for record in self.history if record.is_update_ready() and not record.processed]

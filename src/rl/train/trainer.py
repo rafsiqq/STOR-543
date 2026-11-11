@@ -47,10 +47,8 @@ class EpisodicTrainer(ABC):
             action = self._agent.decide_train(state)
         
             new_state, reward = self._environment.step(action)
-            self._step_history.append_next(state, action, reward)
             
             if new_state.is_terminal():
-                self._step_history.append_terminal(new_state)
                 self._update_terminal(
                     step=step_count,
                     state=state,
@@ -89,6 +87,8 @@ class EpisodicTrainer(ABC):
         new_state: State, 
         reward: Reward
     ):
+        self._step_history.append_next(state, action, reward)
+        self._step_history.append_terminal(new_state)
         diagnostics = self._agent.improve(state, action, new_state, reward)
         self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
     
@@ -100,6 +100,7 @@ class EpisodicTrainer(ABC):
         new_state: State, 
         reward: Reward
     ):
+        self._step_history.append_next(state, action, reward)
         diagnostics = self._agent.improve(state, action, new_state, reward)
         self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
 

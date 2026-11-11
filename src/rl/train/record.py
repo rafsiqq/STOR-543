@@ -15,6 +15,7 @@ class StepRecord:
     reward: Reward
     next_state: State | None = None
     next_action: Action | None = None
+    processed: bool = False
     
     def is_update_ready(self, update_type: Literal["nonterminal", "terminal"]) -> bool:
         if update_type == "nonterminal":
@@ -26,5 +27,8 @@ class StepRecord:
         self.next_state = next_state
         self.next_action = next_action
         
-    def set_terminal_state(self, terminal_state: State):
+    def set_terminal_state(self, terminal_state: State, override_reward: Reward | None = None):
         self.next_state = terminal_state
+        
+        if override_reward is not None:
+            self.reward = override_reward
