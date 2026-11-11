@@ -4,7 +4,7 @@
 
 # internal
 from src.rl.elements import State, Action, Reward
-from src.rl.train.record import StepRecord
+from src.rl.experience import StepRecord
 
 
 class StepHistory:

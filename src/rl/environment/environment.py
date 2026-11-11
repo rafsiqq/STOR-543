@@ -5,18 +5,19 @@ from abc import ABC, abstractmethod
 
 # internal
 from src.rl.elements import State, Action, Reward
+from src.rl.environment.step_result import StepResult
 
 
 class EpisodicRLEnvironment(ABC):
     def __init__(self):
-        self.history: list[State] = []
-        self.current_state: State | None = None        
+        self.current_state: State | None = None
+        self.truncated: bool = False        
     
     def is_episode_over(self) -> bool:
         if self.current_state is None: 
             return False
         
-        return self.current_state.is_terminal()
+        return self.current_state.is_terminal() or self.truncated
     
     @abstractmethod
     def _get_reward(self, state: State, action: Action, next_state: State) -> Reward:
@@ -27,5 +28,5 @@ class EpisodicRLEnvironment(ABC):
         pass
     
     @abstractmethod
-    def step(self, action: Action) -> tuple[State, Reward]:
+    def step(self, action: Action) -> StepResult:
         pass
