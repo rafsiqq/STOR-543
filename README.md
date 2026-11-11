@@ -24,8 +24,9 @@ are independent, and restarting the server does not clear an open tab's game.
 The frontend handles turns, move validation, history, wins, and draws. Human
 moves and resets need no API calls. Select **Random**, **Actor Critic**, or
 **TD Action Value** for either player to request computer moves, one stone at a
-time (including two-stone turns). Trained models require a 19×19 board; their
-options are disabled on smaller boards.
+time (including two-stone turns). Trained models require their configured board
+size; their options are disabled when the current game uses a different size.
+Changing the board-size selector starts a new game immediately.
 
 The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`.
 `game.js` owns the browser's game rules; `app.js` renders the game and requests
@@ -65,13 +66,16 @@ id: actor_critic
 name: Actor Critic
 run_dir: runs/one_step_actor_critic
 mode: policy
-board_sizes: [19]
+board_sizes: [13]
 ```
 
 This exposes `/api/move/actor_critic` and adds **Actor Critic** to both player
 selectors. `mode` is `policy` or `action_value`; `run_dir` is relative to the
 repository root, or an absolute path. Weights load from `<run_dir>/parameters`.
-The current model architecture supports only `board_sizes: [19]`.
+The current model architecture uses `BOARD_SIZE` from `src/game/constants.py`.
+Each route's `board_sizes` must contain exactly that size, and its checkpoint
+must have matching dimensions. Human and Random support sizes 1–19 independently
+of the training board size.
 
 Add another file with a unique `id` and restart the server to expose another
 trained run. No frontend edits are needed. `human` and `random` are reserved

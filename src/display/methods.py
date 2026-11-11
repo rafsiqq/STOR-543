@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 import yaml
 
 from src.game.agent import GameAgent
@@ -13,6 +13,7 @@ from src.game.elements import GameState
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+MAX_BOARD_SIZE = 19
 
 
 class RouteConfig(BaseModel):
@@ -22,7 +23,13 @@ class RouteConfig(BaseModel):
     name: str = Field(min_length=1)
     run_dir: Path
     mode: Literal['policy', 'action_value']
-    board_sizes: list[Literal[19]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
+    board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
+
+    @model_validator(mode='after')
+    def validate_model_board_size(self):
+        if self.board_sizes != [BOARD_SIZE]:
+            raise ValueError(f'The current model architecture requires board_sizes: [{BOARD_SIZE}]')
+        return self
 
 
 class ModelMethod:
@@ -80,7 +87,7 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
 
 
 def builtin_methods() -> list[dict]:
-    sizes = list(range(1, BOARD_SIZE + 1))
+    sizes = list(range(1, MAX_BOARD_SIZE + 1))
     return [
         {'id': 'human', 'name': 'Human', 'input': 'human', 'board_sizes': sizes},
         {'id': 'random', 'name': 'Random', 'input': 'computer',

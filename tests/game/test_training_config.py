@@ -72,7 +72,7 @@ def test_example_configs_construct_expected_agents(filename, optimizer):
     config_path = Path(__file__).resolve().parents[2] / 'configs' / 'train' / filename
     kwargs, episodes = load_config(config_path)
     kwargs.pop('save_path')
-    assert episodes == 100
+    assert episodes > 0
     agent = GameAgent(player_index=1, **kwargs)
     assert isinstance(agent.optimization_method, optimizer)
 

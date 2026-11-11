@@ -94,7 +94,7 @@ def test_turn_order_matches_trainer_after_every_stone():
     ((0, 0), (0, 1)), ((BOARD_SIZE - 1, BOARD_SIZE - 1), (0, -1)),
     ((0, 0), (1, 0)), ((BOARD_SIZE - 1, BOARD_SIZE - 1), (-1, 0)),
     ((0, 0), (1, 1)), ((BOARD_SIZE - 1, 0), (-1, 1)),
-    ((3, 4), (0, 1)), ((3, 4), (1, 0)), ((3, 4), (1, 1)), ((10, 4), (-1, 1)),
+    ((1, 1), (0, 1)), ((1, 1), (1, 0)), ((1, 1), (1, 1)), ((BOARD_SIZE - 2, 1), (-1, 1)),
 ])
 def test_wins_in_all_directions_and_at_edges(player, length, start, direction):
     board = np.zeros((BOARD_SIZE, BOARD_SIZE))
@@ -110,8 +110,9 @@ def test_wins_in_all_directions_and_at_edges(player, length, start, direction):
 @pytest.mark.parametrize('pattern', [[1] * 5, [1, 1, 1, 0, 1, 1, 1], [1, 1, 1, 2, 1, 1, 1]])
 def test_short_interrupted_and_mixed_lines_are_not_wins(direction, pattern):
     board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    start_row = len(pattern) - 1 if direction[0] < 0 else 0
     for offset, player in enumerate(pattern):
-        board[8 + offset * direction[0], 4 + offset * direction[1]] = player
+        board[start_row + offset * direction[0], offset * direction[1]] = player
     state = GameState(board)
     assert not state.is_terminal()
     assert state.get_win_index() is None

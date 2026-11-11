@@ -60,7 +60,8 @@ def create_app(config_dir: str | Path | None = None) -> FastAPI:
             if method is None:
                 raise HTTPException(status_code=404, detail='Unknown method')
             if len(request.board) not in method.config.board_sizes:
-                raise HTTPException(status_code=422, detail=f'{method.config.name} requires a 19 × 19 board')
+                sizes = ', '.join(f'{size} × {size}' for size in method.config.board_sizes)
+                raise HTTPException(status_code=422, detail=f'{method.config.name} supports board sizes: {sizes}')
             return MoveResponse(action=method.suggest(request.board, request.current_player))
         size = len(request.board)
         actions = [

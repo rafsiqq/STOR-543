@@ -2,4 +2,4 @@ id: td_action_value
 name: TD Action Value
 run_dir: runs/one_step_td_action_value
 mode: action_value
-board_sizes: [19]
+board_sizes: [13]

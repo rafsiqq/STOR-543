@@ -1,5 +1,5 @@
 save_path: runs/one_step_td_action_value
-num_episodes: 100
+num_episodes: 1000
 mode: action_value
 policy_kwargs:
   epsilon: 0.2

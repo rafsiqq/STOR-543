@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from src.display.methods import PROJECT_ROOT, load_methods
 from src.display.server import create_app
-from src.game.constants import FEATURE_IN_DIM, POLICY_OUT_DIM
+from src.game.constants import BOARD_SIZE, FEATURE_IN_DIM, POLICY_OUT_DIM
 
 
 @pytest.fixture
@@ -25,13 +25,13 @@ def configured_routes(tmp_path):
             np.save(parameters / 'q_weights.npy', np.zeros((FEATURE_IN_DIM, 1), dtype=np.float32))
         (directory / f'{id}.yaml').write_text(yaml.safe_dump({
             'id': id, 'name': id.title(), 'run_dir': str(run_dir), 'mode': mode,
-            'board_sizes': [19],
+            'board_sizes': [BOARD_SIZE],
         }), encoding='utf-8')
     return directory
 
 
 def position(player=1):
-    board = [[0] * 19 for _ in range(19)]
+    board = [[0] * BOARD_SIZE for _ in range(BOARD_SIZE)]
     if player == -1:
         board[0][0] = 1
     return {'board': board, 'current_player': player, 'stones_left': 1 if player == 1 else 2}
@@ -45,7 +45,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         assert set(methods) == {'human', 'random', 'actor', 'td'}
         assert methods['actor'] == {
             'id': 'actor', 'name': 'Actor', 'input': 'computer',
-            'route': '/api/move/actor', 'board_sizes': [19],
+            'route': '/api/move/actor', 'board_sizes': [BOARD_SIZE],
         }
         assert methods['random']['board_sizes'] == list(range(1, 20))
 
@@ -59,8 +59,8 @@ def test_models_suggest_empty_cells_for_both_players(configured_routes, id, play
         response = client.post(f'/api/move/{id}', json=payload)
         assert response.status_code == 200, response.text
         action = response.json()['action']
-        assert type(action) is int and 0 <= action < 361
-        assert payload['board'][action // 19][action % 19] == 0
+        assert type(action) is int and 0 <= action < BOARD_SIZE ** 2
+        assert payload['board'][action // BOARD_SIZE][action % BOARD_SIZE] == 0
 
 
 def test_browser_white_is_converted_and_player_instances_stay_independent(configured_routes, monkeypatch):
@@ -104,7 +104,7 @@ def test_trained_models_reject_smaller_boards(configured_routes, id):
             'board': [[0] * 9 for _ in range(9)], 'current_player': 1, 'stones_left': 1,
         })
         assert response.status_code == 422
-        assert '19' in response.json()['detail']
+        assert str(BOARD_SIZE) in response.json()['detail']
 
 
 @pytest.mark.parametrize('id', ['actor', 'td'])
@@ -114,7 +114,7 @@ def test_finished_positions_have_no_suggestion(configured_routes, id, ended):
     if ended == 'win':
         payload['board'][0][:6] = [1] * 6
     else:
-        payload['board'] = [[1] * 19 for _ in range(19)]
+        payload['board'] = [[1] * BOARD_SIZE for _ in range(BOARD_SIZE)]
     with TestClient(create_app(configured_routes)) as client:
         response = client.post(f'/api/move/{id}', json=payload)
         assert response.status_code == 200
@@ -169,4 +169,4 @@ def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
         for player in (1, -1):
             payload = position(player)
             action = method.suggest(payload['board'], player)
-            assert payload['board'][action // 19][action % 19] == 0
+            assert payload['board'][action // BOARD_SIZE][action % BOARD_SIZE] == 0

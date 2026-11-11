@@ -35,6 +35,18 @@ def test_full_board_has_no_suggestion(client):
     assert client.post('/api/move/random', json=position([[1]])).json() == {"action": None}
 
 
+@pytest.mark.parametrize('size', [9, 13, 19])
+def test_builtin_players_support_web_sizes_independent_of_training_size(client, size):
+    methods = {method['id']: method for method in client.get('/api/methods').json()}
+    assert size in methods['human']['board_sizes']
+    assert size in methods['random']['board_sizes']
+    board = [[1] * size for _ in range(size)]
+    board[-1][-1] = 0
+    response = client.post('/api/move/random', json=position(board))
+    assert response.status_code == 200
+    assert response.json() == {'action': size * size - 1}
+
+
 def test_does_not_enforce_turn_history_or_check_wins(client):
     board = [[1] * 6 for _ in range(6)]
     board[5][5] = 0

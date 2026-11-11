@@ -159,11 +159,14 @@ board.addEventListener("click", (event) => {
   }
 });
 
-reset.addEventListener("click", () => {
+function startNewGame() {
   state = createGame(Number(size.value));
   error.hidden = true;
   render();
   playComputerTurns();
-});
+}
+
+reset.addEventListener("click", startNewGame);
+size.addEventListener("change", startNewGame);
 
 initializeMethods();
