@@ -1,0 +1,17 @@
+# builtin
+
+# external
+
+# internal
+
+
+BOARD_SIZE: int = 13
+WIN_COUNT = 6
+DIRECTIONS = [(0, 1), (1, 0), (1, 1), (-1, 1)]
+
+WIN_REWARD = 1.0
+LOSS_REWARD = -1.0
+DRAW_REWARD = 0.0
+
+FEATURE_IN_DIM = 2 * BOARD_SIZE * BOARD_SIZE + 1
+POLICY_OUT_DIM = BOARD_SIZE * BOARD_SIZE
