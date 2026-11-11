@@ -12,15 +12,18 @@ from src.rl.elements.state import State
 class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     def __init__(self, board: np.ndarray | None = None):
         if board is None:
-            self.board: np.ndarray = np.zeros((BOARD_SIZE, BOARD_SIZE))
-        else:
-            self.board: np.ndarray = board
+            board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+        self._board = np.frombuffer(board.tobytes(), dtype=board.dtype).reshape(board.shape)
 
         super().__init__()
         
         self._calculate_player_index()
         self._check_if_won()
          
+    @property
+    def board(self) -> np.ndarray:
+        return self._board
+
     def _check_if_won(self):
         self._terminal = False
         self._win_index: int | None = None
@@ -81,6 +84,13 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         
         return [GameAction(player_id, (int(row), int(col))) for row, col in empty_positions]
     
+    def get_legal_action_mask(self) -> np.ndarray:
+        mask = np.zeros(BOARD_SIZE * BOARD_SIZE, dtype=np.bool_)
+        if not self.is_terminal():
+            rows, cols = np.nonzero(self.board == 0)
+            mask[rows * BOARD_SIZE + cols] = True
+        return mask
+
     def _set_state_representation(self):
         if self.board is None:
             raise RuntimeError("Tried to use GameState.board, but was None")
@@ -94,7 +104,10 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
         empty_fraction = float(np.sum(flattened == 0)) / total_cells
         empty = np.array([empty_fraction], dtype=np.float32)
 
-        self._representation = (empty, player_1_pieces, player_2_pieces)
+        self._representation = tuple(
+            np.frombuffer(value.tobytes(), dtype=value.dtype).reshape(value.shape)
+            for value in (empty, player_1_pieces, player_2_pieces)
+        )
         
     
     def get_win_index(self) -> int | None:

@@ -1,5 +1,6 @@
 # builtin
 from dataclasses import dataclass
+from numbers import Integral
 
 # external
 
@@ -18,3 +19,11 @@ class GameAction(Action):
         row, col = self.move
         
         return row * BOARD_SIZE + col
+
+    @classmethod
+    def from_flattened_index(cls, player_index: int, index: int) -> "GameAction":
+        if isinstance(index, bool) or not isinstance(index, Integral):
+            raise ValueError("Action index must be an integer")
+        if not 0 <= index < BOARD_SIZE * BOARD_SIZE:
+            raise ValueError("Action index is out of bounds")
+        return cls(player_index, divmod(int(index), BOARD_SIZE))
