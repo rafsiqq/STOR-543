@@ -1,5 +1,9 @@
+# builtin
+
+# external
 import numpy as np
 
+# internal
 from src.game.elements import GameAction, GameReward, GameState
 from src.rl.environment import Simulator, StepResult
 

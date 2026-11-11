@@ -1,3 +1,8 @@
+# builtin
+
+# external
+
+# internal
 from src.game.elements import GameState
 from src.game.environment.simulator import GameSimulator
 from src.rl.environment import EpisodicRLEnvironment

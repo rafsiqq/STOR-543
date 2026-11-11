@@ -6,6 +6,13 @@ from dataclasses import dataclass
 # internal
 from src.rl.elements import Action
 
+
 @dataclass(frozen=True)
 class Decision:
-    action_taken: Action 
+    action_taken: Action
+
+
+@dataclass(frozen=True)
+class ModelDecision(Decision):
+    log_probability: float
+    value: float | None = None
