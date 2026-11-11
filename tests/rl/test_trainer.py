@@ -58,8 +58,8 @@ class TinyAgent:
         self.executed.append((state, action))
         return action
 
-    def improve(self, state, action, next_state, reward, next_action):
-        self.updates.append((state, action, next_state, reward, next_action))
+    def improve(self, state, action, reward, next_state, next_action):
+        self.updates.append((state, action, reward, next_state, next_action))
         return {}
 
 
@@ -97,7 +97,7 @@ def test_terminal_completion_clears_action_and_overrides_reward():
     record = StepRecord(TinyState(0), TinyAction(0), TinyReward(0.0))
     record.set_next_transition(TinyState(1), TinyAction(1))
     reward = TinyReward(-1.0)
-    record.set_terminal_state(TinyState(2), reward)
+    record.set_terminal_state(TinyState(2), override_reward=reward)
     assert record.is_update_ready()
     assert record.next_action is None
     assert record.reward is reward
@@ -125,7 +125,7 @@ def test_base_trainer_updates_once_with_executed_next_action(trainer):
     updates = trainer._agent.updates
     assert len(updates) == 2
     first, last = updates
-    state, action, next_state, reward, next_action = first
+    state, action, reward, next_state, next_action = first
     assert state is trainer._agent.executed[0][0]
     assert action is trainer._agent.executed[0][1]
     assert next_state is trainer._agent.executed[1][0]
@@ -133,8 +133,8 @@ def test_base_trainer_updates_once_with_executed_next_action(trainer):
     assert reward.value == 0.25
     assert last[0] is next_state
     assert last[1] is next_action
-    assert last[2].is_terminal()
-    assert last[3].value == 1.0
+    assert last[2].value == 1.0
+    assert last[3].is_terminal()
     assert last[4] is None
     assert trainer._step_history.get_unprocessed_update_steps() == []
     trainer._train_history(trainer._step_history, 2)

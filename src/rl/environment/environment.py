@@ -19,7 +19,7 @@ class EpisodicRLEnvironment(ABC):
         return self.current_state.is_terminal()
     
     @abstractmethod
-    def _get_reward(self, old_state: State, new_state: State, action: Action) -> Reward:
+    def _get_reward(self, state: State, action: Action, next_state: State) -> Reward:
         pass
     
     @abstractmethod

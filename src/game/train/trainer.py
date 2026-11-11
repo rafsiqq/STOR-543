@@ -39,11 +39,12 @@ class GameTrainer(EpisodicTrainer):
         
     def _update_nonterminal(
         self, 
-        step: int, 
         state: GameState, 
         action: GameAction, 
-        new_state: GameState,
-        reward: GameReward
+        reward: GameReward,
+        next_state: GameState,
+        *,
+        step: int,
     ):
         update_index = action.player_index
         self._player_histories[update_index].append_next(state, action, reward)
@@ -52,16 +53,17 @@ class GameTrainer(EpisodicTrainer):
     
     def _update_terminal(
         self, 
-        step: int, 
         state: GameState, 
         action: GameAction, 
-        new_state: GameState, 
-        reward: GameReward
+        reward: GameReward,
+        next_state: GameState,
+        *,
+        step: int,
     ):
         self._player_histories[action.player_index].append_next(state, action, reward)
         
-        self._player_histories[1].append_terminal(new_state, reward)
-        self._player_histories[2].append_terminal(new_state, reward)
+        self._player_histories[1].append_terminal(next_state, override_reward=reward)
+        self._player_histories[2].append_terminal(next_state, override_reward=reward)
         
         for player_index in [1, 2]:
             self._train_steps(player_index, step)

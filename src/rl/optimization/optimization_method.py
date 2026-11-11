@@ -27,5 +27,5 @@ class OptimizationMethod(ABC):
         pass
     
     @abstractmethod
-    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None = None) -> dict:
+    def improve(self, state: State, action: Action, reward: Reward, next_state: State, next_action: Action | None = None) -> dict:
         pass

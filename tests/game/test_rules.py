@@ -161,9 +161,9 @@ def test_legal_actions_features_and_history_after_multiple_moves():
         np.testing.assert_allclose(empty, [np.count_nonzero(state.board == 0) / state.board.size])
         np.testing.assert_array_equal(black, (state.board.flatten() == 1).astype(np.float32))
         np.testing.assert_array_equal(white, (state.board.flatten() == 2).astype(np.float32))
-    for old_state, board, features in snapshots:
-        np.testing.assert_array_equal(old_state.board, board)
-        for actual, expected in zip(old_state.get_representation(), features):
+    for state, board, features in snapshots:
+        np.testing.assert_array_equal(state.board, board)
+        for actual, expected in zip(state.get_representation(), features):
             np.testing.assert_array_equal(actual, expected)
 
 

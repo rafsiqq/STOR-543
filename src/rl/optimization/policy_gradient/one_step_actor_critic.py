@@ -36,22 +36,22 @@ class OneStepActorCritic(PolicyGradientMethod):
     def reset(self):
         self._policy_discount = 1.0
     
-    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None = None) -> dict:
-        value_previous = self._value_function.evaluate_state(old_state)
-        reward_value = reward.get_reward_from(old_state, action)
-        if new_state.is_terminal():
+    def improve(self, state: State, action: Action, reward: Reward, next_state: State, next_action: Action | None = None) -> dict:
+        value_previous = self._value_function.evaluate_state(state)
+        reward_value = reward.get_reward_from(state, action)
+        if next_state.is_terminal():
             target = reward_value
         elif next_action is not None:
-            target = reward_value + self._discount * self._value_function.evaluate_state(new_state)
+            target = reward_value + self._discount * self._value_function.evaluate_state(next_state)
         else:
             raise RuntimeError("Next action not provided for update that requires that record")
         
         delta = target - value_previous
 
-        value_update = self.value_step_size * delta * self._value_function.get_gradient(old_state)
+        value_update = self.value_step_size * delta * self._value_function.get_gradient(state)
         self._value_function.update(value_update)
 
-        policy_update = self.policy_step_size * delta * self.policy_discount * self._policy.get_eligibility(old_state, action)
+        policy_update = self.policy_step_size * delta * self.policy_discount * self._policy.get_eligibility(state, action)
         self._policy.update(policy_update)
 
         self._policy_discount *= self._discount

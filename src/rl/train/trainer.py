@@ -46,29 +46,29 @@ class EpisodicTrainer(ABC):
         while not state.is_terminal():
             action = self._agent.decide_train(state)
         
-            new_state, reward = self._environment.step(action)
+            next_state, reward = self._environment.step(action)
             
-            if new_state.is_terminal():
+            if next_state.is_terminal():
                 self._update_terminal(
-                    step=step_count,
                     state=state,
                     action=action,
-                    new_state=new_state,
-                    reward=reward
+                    reward=reward,
+                    next_state=next_state,
+                    step=step_count,
                 )
             else:
                 self._update_nonterminal(
-                    step=step_count,
                     state=state,
                     action=action,
-                    new_state=new_state,
-                    reward=reward
+                    reward=reward,
+                    next_state=next_state,
+                    step=step_count,
                 )
         
             for name, value in self._get_reward_metrics(state, action, reward).items():
                 episode_rewards[name] = episode_rewards.get(name, 0.0) + value
 
-            state = new_state
+            state = next_state
             step_count += 1
             
             self._after_step()
@@ -87,23 +87,25 @@ class EpisodicTrainer(ABC):
     
     def _update_terminal(
         self, 
-        step: int, 
         state: State, 
         action: Action, 
-        new_state: State, 
-        reward: Reward
+        reward: Reward,
+        next_state: State,
+        *,
+        step: int,
     ):
         self._step_history.append_next(state, action, reward)
-        self._step_history.append_terminal(new_state)
+        self._step_history.append_terminal(next_state)
         self._train_history(self._step_history, step)
     
     def _update_nonterminal(
         self, 
-        step: int, 
         state: State, 
         action: Action, 
-        new_state: State, 
-        reward: Reward
+        reward: Reward,
+        next_state: State,
+        *,
+        step: int,
     ):
         self._step_history.append_next(state, action, reward)
         self._train_history(self._step_history, step)
@@ -111,8 +113,8 @@ class EpisodicTrainer(ABC):
     def _train_history(self, history: StepHistory, timestep: int):
         for record in reversed(history.get_unprocessed_update_steps()):
             diagnostics = self._agent.improve(
-                record.state, record.action, record.next_state,
-                record.reward, record.next_action,
+                record.state, record.action, record.reward,
+                record.next_state, record.next_action,
             )
             self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=timestep)
             record.processed = True

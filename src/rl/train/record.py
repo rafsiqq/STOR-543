@@ -24,9 +24,9 @@ class StepRecord:
     def set_next_transition(self, next_state: State, next_action: Action):
         self.next_state = next_state
         self.next_action = next_action
-        
-    def set_terminal_state(self, terminal_state: State, override_reward: Reward | None = None):
-        self.next_state = terminal_state
+
+    def set_terminal_state(self, next_state: State, *, override_reward: Reward | None = None):
+        self.next_state = next_state
         self.next_action = None
         
         if override_reward is not None:

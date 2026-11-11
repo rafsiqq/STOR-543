@@ -18,12 +18,12 @@ from src.game.train import GameTrainer
 
 @dataclass
 class Update:
-    old_state: GameState
+    state: GameState
     action: GameAction
-    new_state: GameState
     reward: float
-    player: int
+    next_state: GameState
     next_action: GameAction | None
+    player: int
 
 
 class RecordingAgent:
@@ -45,9 +45,9 @@ class RecordingAgent:
         self.executed.append((state, action))
         return action
 
-    def improve(self, old_state, action, new_state, reward, next_action):
+    def improve(self, state, action, reward, next_state, next_action):
         self.updates.append(Update(
-            old_state, action, new_state, reward.get_reward_from(old_state, action), self.player, next_action,
+            state, action, reward.get_reward_from(state, action), next_state, next_action, self.player,
         ))
         return {}
 
@@ -92,7 +92,7 @@ def winning_moves(winner, winning_stone):
 
 
 def updates_for(agent, state, action):
-    return [update for update in agent.updates if update.old_state is state and update.action == action]
+    return [update for update in agent.updates if update.state is state and update.action == action]
 
 
 def assert_complete_trajectory(trainer):
@@ -110,7 +110,7 @@ def assert_complete_trajectory(trainer):
             None,
         )
         expected_next = next_pair[0] if next_pair is not None else final_state
-        assert update.new_state is expected_next, f'Action {index} must lead to that player\'s next decision or termination'
+        assert update.next_state is expected_next, f'Action {index} must lead to that player\'s next decision or termination'
         assert update.next_action is (next_pair[1] if next_pair is not None else None)
         assert update.player == action.player_index, 'Update used the opponent\'s perspective'
         winner = final_state.get_win_index()
@@ -130,7 +130,7 @@ def test_first_stone_leads_to_same_players_second_decision():
     assert first_white_action.player_index == second_white_action.player_index == 2
     matches = updates_for(agent, first_white_state, first_white_action)
     assert len(matches) == 1, 'White\'s first stone was overwritten before it received an update'
-    assert matches[0].new_state is second_white_state
+    assert matches[0].next_state is second_white_state
     assert matches[0].reward == 0.0
 
 
@@ -142,7 +142,7 @@ def test_last_stone_waits_through_both_opponent_stones():
     assert action.player_index == next_action.player_index == 2
     matches = updates_for(agent, state, action)
     assert len(matches) == 1
-    assert matches[0].new_state is next_state
+    assert matches[0].next_state is next_state
     assert matches[0].reward == 0.0
     assert matches[0].player == 2
 
@@ -152,7 +152,7 @@ def test_opening_action_waits_through_whites_first_turn():
     state, action = trainer._agent.executed[0]
     matches = updates_for(trainer._agent, state, action)
     assert len(matches) == 1
-    assert matches[0].new_state is trainer._agent.executed[3][0]
+    assert matches[0].next_state is trainer._agent.executed[3][0]
     assert matches[0].reward == 0.0
     assert matches[0].player == 1
 
@@ -174,7 +174,7 @@ def test_losers_last_action_receives_terminal_loss(winner, winning_stone):
     state, action = next((state, action) for state, action in reversed(agent.executed) if action.player_index == loser)
     matches = updates_for(agent, state, action)
     assert len(matches) == 1, 'Losing player never received their final update'
-    assert matches[0].new_state is trainer._environment.current_state
+    assert matches[0].next_state is trainer._environment.current_state
     assert matches[0].reward == LOSS_REWARD, 'Opponent winning must produce a loss, not the stored zero reward'
     assert matches[0].player == loser
 
@@ -186,7 +186,7 @@ def test_winning_action_receives_terminal_win(winner, winning_stone):
     state, action = trainer._agent.executed[-1]
     matches = updates_for(trainer._agent, state, action)
     assert len(matches) == 1
-    assert matches[0].new_state is trainer._environment.current_state
+    assert matches[0].next_state is trainer._environment.current_state
     assert matches[0].reward == WIN_REWARD
     assert matches[0].player == winner
 
@@ -204,7 +204,7 @@ def test_each_players_last_action_receives_terminal_draw(player):
     state, action = next((state, action) for state, action in reversed(agent.executed) if action.player_index == player)
     matches = updates_for(agent, state, action)
     assert len(matches) == 1
-    assert matches[0].new_state is trainer._environment.current_state
+    assert matches[0].next_state is trainer._environment.current_state
     assert matches[0].reward == DRAW_REWARD
     assert matches[0].player == player
 

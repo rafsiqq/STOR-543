@@ -52,5 +52,5 @@ class Agent(ABC):
     def reset(self):
         self.optimization_method.reset()
     
-    def improve(self, old_state: State, action: Action, new_state: State, reward: Reward, next_action: Action | None) -> dict:
-        return self.optimization_method.improve(old_state, action, new_state, reward, next_action)
+    def improve(self, state: State, action: Action, reward: Reward, next_state: State, next_action: Action | None) -> dict:
+        return self.optimization_method.improve(state, action, reward, next_state, next_action)

@@ -9,12 +9,12 @@ from src.game.constants import WIN_REWARD, DRAW_REWARD, LOSS_REWARD
 
 
 class GameReward(Reward):
-    def __init__(self, new_state: GameState):
+    def __init__(self, next_state: GameState):
         self.player_1_reward: int = 0.0
         self.player_2_reward: int = 0.0
         
-        if new_state.is_terminal():
-            win_index = new_state.get_win_index()
+        if next_state.is_terminal():
+            win_index = next_state.get_win_index()
             
             if win_index is not None:
                 if win_index == 1:
