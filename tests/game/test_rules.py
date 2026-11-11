@@ -128,7 +128,7 @@ def test_win_on_first_stone_prevents_second_stone_and_reset_reopens_game():
     state, reward = environment.step(GameAction(1, (0, 5)))
     assert state.is_terminal()
     assert state.get_win_index() == 1
-    assert reward == WIN_REWARD
+    assert reward.get_reward_for(1) == WIN_REWARD
     assert_rejected_without_changes(environment, GameAction(1, (0, 6)), 'game has ended')
     assert_rejected_without_changes(environment, GameAction(2, (8, 8)), 'game has ended')
 

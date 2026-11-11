@@ -42,7 +42,7 @@ class GameTrainer(EpisodicTrainer):
         step: int, 
         state: GameState, 
         action: GameAction, 
-        _new_state: GameState, 
+        new_state: GameState,
         reward: GameReward
     ):
         update_index = action.player_index
@@ -68,16 +68,13 @@ class GameTrainer(EpisodicTrainer):
 
     def _train_steps(self, player_index: int, timestep: int):
         self._agent.set_player_index(player_index)
-        for step in self._player_histories[player_index].get_unprocessed_update_steps():
-            diagnostics = self._agent.improve(
-                step.state, 
-                step.action, 
-                step.next_state, 
-                step.reward,
-                step.next_action
-            )
-            self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=timestep)
-            step.processed = True
+        self._train_history(self._player_histories[player_index], timestep)
+
+    def _get_reward_metrics(self, state: GameState, action: GameAction, reward: GameReward) -> dict[str, float]:
+        return {
+            "episode_reward/player_1": reward.get_reward_for(1),
+            "episode_reward/player_2": reward.get_reward_for(2),
+        }
     
     def _after_step(self):
         self._turn_moves_left -= 1

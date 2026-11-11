@@ -23,6 +23,7 @@ class Update:
     new_state: GameState
     reward: float
     player: int
+    next_action: GameAction | None
 
 
 class RecordingAgent:
@@ -44,8 +45,10 @@ class RecordingAgent:
         self.executed.append((state, action))
         return action
 
-    def improve(self, old_state, action, new_state, reward):
-        self.updates.append(Update(old_state, action, new_state, reward, self.player))
+    def improve(self, old_state, action, new_state, reward, next_action):
+        self.updates.append(Update(
+            old_state, action, new_state, reward.get_reward_from(old_state, action), self.player, next_action,
+        ))
         return {}
 
 
@@ -101,17 +104,18 @@ def assert_complete_trajectory(trainer):
         matches = updates_for(agent, state, action)
         assert len(matches) == 1, f'Action {index} for player {action.player_index} was dropped or updated twice'
         update = matches[0]
-        next_decision = next(
-            (next_state for next_state, next_action in agent.executed[index + 1:]
+        next_pair = next(
+            ((next_state, next_action) for next_state, next_action in agent.executed[index + 1:]
              if next_action.player_index == action.player_index),
             None,
         )
-        expected_next = next_decision if next_decision is not None else final_state
+        expected_next = next_pair[0] if next_pair is not None else final_state
         assert update.new_state is expected_next, f'Action {index} must lead to that player\'s next decision or termination'
+        assert update.next_action is (next_pair[1] if next_pair is not None else None)
         assert update.player == action.player_index, 'Update used the opponent\'s perspective'
         winner = final_state.get_win_index()
         expected_reward = 0.0
-        if next_decision is None:
+        if next_pair is None:
             expected_reward = DRAW_REWARD if winner is None else (
                 WIN_REWARD if action.player_index == winner else LOSS_REWARD
             )
@@ -203,3 +207,19 @@ def test_each_players_last_action_receives_terminal_draw(player):
     assert matches[0].new_state is trainer._environment.current_state
     assert matches[0].reward == DRAW_REWARD
     assert matches[0].player == player
+
+
+@pytest.mark.parametrize('winner', [1, 2])
+def test_episode_logs_rewards_for_both_players(winner):
+    trainer = run_episode(winning_moves(winner, 1))
+    metrics = {call.args[0]: call.args[1] for call in trainer._logger.log_scalar.call_args_list}
+    assert metrics[f'episode_reward/player_{winner}'] == WIN_REWARD
+    assert metrics[f'episode_reward/player_{3 - winner}'] == LOSS_REWARD
+    assert metrics['episode_length'] == len(trainer._agent.executed)
+
+
+def test_draw_logs_zero_reward_for_both_players():
+    trainer = run_episode([(row, col) for row in range(3) for col in range(3)], draw=True)
+    metrics = {call.args[0]: call.args[1] for call in trainer._logger.log_scalar.call_args_list}
+    assert metrics['episode_reward/player_1'] == 0.0
+    assert metrics['episode_reward/player_2'] == 0.0

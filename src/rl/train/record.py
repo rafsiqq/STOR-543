@@ -1,6 +1,5 @@
 # builtin
 from dataclasses import dataclass
-from typing import Literal
 
 # external
 
@@ -17,11 +16,10 @@ class StepRecord:
     next_action: Action | None = None
     processed: bool = False
     
-    def is_update_ready(self, update_type: Literal["nonterminal", "terminal"]) -> bool:
-        if update_type == "nonterminal":
-            return self.next_state is not None and self.next_action is not None
-        else:
-            return self.next_state is not None
+    def is_update_ready(self) -> bool:
+        return self.next_state is not None and (
+            self.next_state.is_terminal() or self.next_action is not None
+        )
         
     def set_next_transition(self, next_state: State, next_action: Action):
         self.next_state = next_state
@@ -29,6 +27,7 @@ class StepRecord:
         
     def set_terminal_state(self, terminal_state: State, override_reward: Reward | None = None):
         self.next_state = terminal_state
+        self.next_action = None
         
         if override_reward is not None:
             self.reward = override_reward

@@ -20,7 +20,8 @@ class GameElementsTests(unittest.TestCase):
         self.assertEqual(current.board[action.move], 1)
         self.assertEqual(previous.board[action.move], 0)
         self.assertFalse(current.is_terminal())
-        self.assertEqual(reward, 0.0)
+        self.assertEqual(reward.get_reward_for(1), 0.0)
+        self.assertEqual(reward.get_reward_for(2), 0.0)
         np.testing.assert_array_equal(
             current.get_representation()[1], (current.board.flatten() == 1).astype(np.float32)
         )
@@ -32,15 +33,16 @@ class GameElementsTests(unittest.TestCase):
         board[2, :3] = 2
         board[4, :3] = 2
         environment.current_state = GameState(board=board)
+        previous = environment.current_state
 
         current, reward = environment.step(GameAction(1, (0, WIN_COUNT - 1)))
 
         self.assertTrue(current.is_terminal())
         self.assertTrue(environment.is_episode_over())
         self.assertEqual(current.get_win_index(), 1)
-        self.assertEqual(reward, WIN_REWARD)
+        self.assertEqual(reward.get_reward_from(previous, GameAction(1, (0, WIN_COUNT - 1))), WIN_REWARD)
         self.assertEqual(
-            GameReward().get_reward(current, current, GameAction(2, (1, 0))),
+            reward.get_reward_for(2),
             LOSS_REWARD,
         )
 
@@ -52,10 +54,9 @@ class GameElementsTests(unittest.TestCase):
         self.assertTrue(current.is_terminal())
         self.assertIsNone(current.get_win_index())
         self.assertEqual(current.get_valid_actions(), [])
-        self.assertEqual(
-            GameReward().get_reward(previous, current, GameAction(1, (1, 1))),
-            DRAW_REWARD,
-        )
+        reward = GameReward(current)
+        self.assertEqual(reward.get_reward_for(1), DRAW_REWARD)
+        self.assertEqual(reward.get_reward_for(2), DRAW_REWARD)
 
 if __name__ == '__main__':
     unittest.main()

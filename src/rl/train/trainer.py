@@ -6,7 +6,7 @@ import os
 from tqdm import tqdm
 
 # internal
-from src.rl.train import StepHistory
+from src.rl.train.history import StepHistory
 from src.rl.log import Logger
 from src.rl.environment import EpisodicRLEnvironment
 from src.rl.elements import State, Action, Reward
@@ -39,7 +39,7 @@ class EpisodicTrainer(ABC):
         state = self._environment.reset()
         self._agent.reset()
         step_count = 0
-        episode_reward = 0
+        episode_rewards: dict[str, float] = {}
         
         self._before_episode()
         
@@ -65,19 +65,25 @@ class EpisodicTrainer(ABC):
                     reward=reward
                 )
         
+            for name, value in self._get_reward_metrics(state, action, reward).items():
+                episode_rewards[name] = episode_rewards.get(name, 0.0) + value
+
             state = new_state
             step_count += 1
-            episode_reward += reward
             
             self._after_step()
         
-        self._logger.log_scalar("episode_reward", episode_reward, episode=self.train_episode)
+        for name, value in episode_rewards.items():
+            self._logger.log_scalar(name, value, episode=self.train_episode)
         self._logger.log_scalar("episode_length", step_count, episode=self.train_episode)
         
         self._after_episode()
     
     def _before_episode(self):
         self._step_history: StepHistory = StepHistory()
+
+    def _get_reward_metrics(self, state: State, action: Action, reward: Reward) -> dict[str, float]:
+        return {"episode_reward": reward.get_reward_from(state, action)}
     
     def _update_terminal(
         self, 
@@ -89,8 +95,7 @@ class EpisodicTrainer(ABC):
     ):
         self._step_history.append_next(state, action, reward)
         self._step_history.append_terminal(new_state)
-        diagnostics = self._agent.improve(state, action, new_state, reward)
-        self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
+        self._train_history(self._step_history, step)
     
     def _update_nonterminal(
         self, 
@@ -101,8 +106,16 @@ class EpisodicTrainer(ABC):
         reward: Reward
     ):
         self._step_history.append_next(state, action, reward)
-        diagnostics = self._agent.improve(state, action, new_state, reward)
-        self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=step)
+        self._train_history(self._step_history, step)
+
+    def _train_history(self, history: StepHistory, timestep: int):
+        for record in reversed(history.get_unprocessed_update_steps()):
+            diagnostics = self._agent.improve(
+                record.state, record.action, record.next_state,
+                record.reward, record.next_action,
+            )
+            self._logger.log_dict(diagnostics, episode=self.train_episode, timestep=timestep)
+            record.processed = True
 
     def _after_step(self):
         return
