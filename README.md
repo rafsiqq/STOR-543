@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, or `td_lambda`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, or `sarsa_lambda`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. A missing or
 incompatible checkpoint stops startup with its route-config filename. Old NumPy
@@ -109,8 +109,7 @@ Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` ar
 reserved. The linear model requires the configured `BOARD_SIZE` (currently 13),
 while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking for actor-critic and SARSA. The TD(lambda)
-route uses its fixed uniform random policy; its value head does not select moves.
+greedy evaluation with legal masking for actor-critic, SARSA, and SARSA(lambda).
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
@@ -121,11 +120,12 @@ Run from the repository root:
 ```bash
 uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
-uv run python -m scripts.train configs/train/td_lambda.yaml
+uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 ```
 
 The first config trains actor-critic; the second trains one-step SARSA. The third
-trains a TD(lambda) state-value predictor under uniform random legal play. All use
+trains SARSA(lambda) with accumulating eligibility traces and epsilon-greedy
+action selection. All use
 player-relative own-piece/opponent-piece observations, with no empty fraction.
 Policy logits and Q values follow row-major board indices.
 
@@ -179,23 +179,36 @@ analytical learner updates, checkpoint continuation, configuration, and web
 inference. Short runs check integration rather than learning quality. Rollout algorithms (KLENT/PPO) and search (MCTS) are separate next steps;
 they still need their own correctness checks and scheduling/data components.
 
-### TD(lambda) lifecycle baseline
+### Eligibility trace learners
 
-`algorithm: td_lambda` enables accumulating semi-gradient TD(lambda) for the value
-head. `learner_kwargs.trace_lambda` sets lambda in [0, 1]. This evaluates a fixed
-uniform random behavior policy; it does not improve a policy or implement
-SARSA(lambda). The standard update is `z = gamma * lambda * z + grad V(s)` followed
-by `weights += learning_rate * delta * z`, with a detached bootstrap target.
+`algorithm: sarsa_lambda` learns action values online using accumulating
+semi-gradient SARSA(lambda). `learner_kwargs.trace_lambda` sets lambda in [0, 1].
+Its bootstrap uses the actual executed next action, including exploratory actions;
+it does not substitute the greedy action or clear traces on exploration.
+Nonterminal updates wait for that next action without advancing trace state.
+With lambda zero it reduces to the existing one-step SARSA update.
+
+The standard update is `z = gamma * lambda * z + grad Q(s, a)` followed by
+`weights += learning_rate * delta * z`, with a detached bootstrap target.
 Use plain SGD without momentum or weight decay. Optional gradient clipping changes
-the update magnitude deliberately; it is disabled by default.
+the update magnitude deliberately; it is disabled by default. Training uses the
+same explicit episode-level epsilon schedule as one-step SARSA; web inference
+uses greedy legal actions from the learned Q head.
+
+The SARSA(lambda) examples replace the earlier TD(lambda) training and web configs
+and use `runs/torch_sarsa_lambda`. Value-only TD(lambda) remains available as a
+prediction baseline through `TDLambda` and `GameTrainer(algorithm="td_lambda")`.
+It evaluates a fixed uniform random policy and does not improve action selection.
 
 Each episode/player has its own detached trace tensors. Opponent moves do not
 advance that player's trace clock. Collection cutoffs retain traces; termination
-and environment truncation finalize the affected trajectory. Truncation can still
-bootstrap when `bootstrap_on_truncation: true`. Episode reset clears all traces.
-For aggregated transitions, the next trace decay uses the preceding transition's
-`decision_steps`; game transitions currently span one player decision each.
+and environment truncation finalize the affected trajectory. SARSA truncation
+bootstrapping requires an explicitly supplied next action; alternatively set
+`bootstrap_on_truncation: false`. Episode reset clears all traces. For aggregated
+transitions, the next trace decay uses the preceding transition's `decision_steps`;
+game transitions currently span one player decision each.
 
+Both learners share `TraceLearner` for trace accumulation and lifecycle handling.
 Learner state dictionaries include active traces and their pending decay factors.
 Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
 trajectories against analytical lambda-return credit, interleave player updates,
@@ -203,7 +216,7 @@ and check resets, collection cutoffs, duplicates, and checkpoint continuation.
 
 ### Extending the framework
 
-The online trainers and TD(lambda) lifecycle tests form the baseline for new work.
+The online trainers and eligibility-trace lifecycle tests form the baseline for new work.
 Keep environment rules in the simulator, action choice in agents/strategies, and
 losses and algorithm state in learners. Reuse chronological collection records;
 choose trajectory adapters and storage according to each method's needs.

@@ -23,7 +23,7 @@ def scripted(monkeypatch):
     monkeypatch.setattr(GameAgent, "act", act)
 
 
-@pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda"])
+@pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda", "sarsa_lambda"])
 def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm):
     trainer = GameTrainer(str(tmp_path / algorithm), algorithm, seed=4, plot_metrics=False)
     before = deepcopy(trainer.learner.model.state_dict())
@@ -48,11 +48,11 @@ def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm)
     assert len(trainer.collector.trajectory) == 12
     if algorithm == "actor_critic":
         assert trainer.learner._policy_discounts == {}
-    if algorithm == "td_lambda":
+    if algorithm in ("td_lambda", "sarsa_lambda"):
         assert trainer.learner._traces == trainer.learner._trace_decays == {}
 
 
-@pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda"])
+@pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda", "sarsa_lambda"])
 def test_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, algorithm):
     output = str(tmp_path / algorithm)
     control = GameTrainer(output, algorithm, seed=7, plot_metrics=False)
@@ -67,7 +67,7 @@ def test_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, al
     assert resumed.learner_updates == control.learner_updates == 24
     for name, value in control.learner.model.state_dict().items():
         torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)
-    if algorithm == "sarsa":
+    if algorithm in ("sarsa", "sarsa_lambda"):
         assert resumed.collector.agent.strategy.epsilon == control.collector.agent.strategy.epsilon
     assert resumed.logger.state_dict() == control.logger.state_dict()
 
@@ -91,10 +91,11 @@ def test_checkpoint_requires_episode_boundary(tmp_path, scripted, monkeypatch):
     trainer.run_train_episode()
 
 
-def test_collection_cutoff_preserves_a_players_pending_trace(tmp_path, scripted):
-    trainer = GameTrainer(str(tmp_path), "td_lambda", seed=7, plot_metrics=False)
+@pytest.mark.parametrize("algorithm,budget", [("td_lambda", 2), ("sarsa_lambda", 3)])
+def test_collection_cutoff_preserves_a_players_pending_trace(tmp_path, scripted, algorithm, budget):
+    trainer = GameTrainer(str(tmp_path), algorithm, seed=7, plot_metrics=False)
     trainer.collector.reset()
-    trainer.collector.collect_trajectory(lambda steps, state: steps >= 2)
+    trainer.collector.collect_trajectory(lambda steps, state: steps >= budget)
     for transition in trainer.collector.get_trajectory(trainer.adapter):
         trainer.learner.update(trainer.encode_transition(transition, episode_id=1))
     before = [trace.clone() for trace in trainer.learner._traces[(1, 2)]]

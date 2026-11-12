@@ -13,7 +13,7 @@ import yaml
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE
 from src.game.models import build_model, model_spec
-from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling
 from src.rl.train.checkpoint import load_checkpoint
 from src.game.elements import GameState
 
@@ -28,7 +28,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'td_lambda']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
 
     @model_validator(mode='after')
@@ -58,7 +58,7 @@ class ModelMethod:
         strategies = {
             'actor_critic': PolicySampling(),
             'sarsa': EpsilonGreedy(epsilon=0.0),
-            'td_lambda': UniformRandom(),
+            'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
         }
         strategy = strategies[config.algorithm]
         self.agent = GameAgent(model, strategy)

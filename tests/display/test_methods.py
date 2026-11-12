@@ -19,7 +19,7 @@ from src.rl.experience import Decision
 def configured_routes(tmp_path):
     directory = tmp_path / 'routes'
     directory.mkdir()
-    for id, algorithm in [('actor', 'actor_critic'), ('td', 'sarsa'), ('td_lambda', 'td_lambda')]:
+    for id, algorithm in [('actor', 'actor_critic'), ('td', 'sarsa'), ('sarsa_lambda', 'sarsa_lambda')]:
         run_dir = tmp_path / id
         trainer = GameTrainer(str(run_dir), algorithm, plot_metrics=False)
         with torch.no_grad():
@@ -45,7 +45,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         response = client.get('/api/methods')
         assert response.status_code == 200
         methods = {method['id']: method for method in response.json()}
-        assert set(methods) == {'human', 'random', 'actor', 'td', 'td_lambda'}
+        assert set(methods) == {'human', 'random', 'actor', 'td', 'sarsa_lambda'}
         assert methods['actor'] == {
             'id': 'actor', 'name': 'Actor', 'input': 'computer',
             'route': '/api/move/actor', 'board_sizes': [BOARD_SIZE],
@@ -53,7 +53,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         assert methods['random']['board_sizes'] == list(range(1, 20))
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'td_lambda'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda'])
 @pytest.mark.parametrize('player', [1, -1])
 def test_models_suggest_empty_cells_for_both_players(configured_routes, id, player):
     payload = position(player)
@@ -102,7 +102,7 @@ def test_concurrent_requests_do_not_mutate_players_or_weights(configured_routes)
 
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'td_lambda'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda'])
 def test_trained_models_reject_smaller_boards(configured_routes, id):
     with TestClient(create_app(configured_routes)) as client:
         response = client.post(f'/api/move/{id}', json={
@@ -112,7 +112,7 @@ def test_trained_models_reject_smaller_boards(configured_routes, id):
         assert str(BOARD_SIZE) in response.json()['detail']
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'td_lambda'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda'])
 @pytest.mark.parametrize('ended', ['win', 'full'])
 def test_finished_positions_have_no_suggestion(configured_routes, id, ended):
     payload = position()
@@ -179,3 +179,33 @@ def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
             payload = position(player)
             action = method.suggest(payload['board'], player)
             assert payload['board'][action // BOARD_SIZE][action % BOARD_SIZE] == 0
+
+
+@pytest.mark.parametrize('player', [1, -1])
+def test_sarsa_lambda_route_uses_greedy_learned_q_values(configured_routes, player):
+    path = configured_routes.parent / 'sarsa_lambda' / 'checkpoint.pt'
+    checkpoint = torch.load(path, weights_only=True)
+    checkpoint['learner']['model']['q_head.bias'][0] = 100
+    checkpoint['learner']['model']['q_head.bias'][8] = 10
+    torch.save(checkpoint, path)
+    payload = position(player)
+    payload['board'][0][0] = 1
+    if player == 1:
+        payload['board'][0][1:3] = [-1, -1]
+    with TestClient(create_app(configured_routes)) as client:
+        for _ in range(3):
+            response = client.post('/api/move/sarsa_lambda', json=payload)
+            assert response.status_code == 200, response.text
+            assert response.json() == {'action': 8}
+
+
+def test_sarsa_lambda_route_rejects_a_value_only_td_checkpoint(configured_routes):
+    run = configured_routes.parent / 'value_only'
+    trainer = GameTrainer(str(run), 'td_lambda', plot_metrics=False)
+    trainer.save_results()
+    path = configured_routes / 'sarsa_lambda.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['run_dir'] = str(run)
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match='sarsa_lambda.yaml'):
+        load_methods(configured_routes)

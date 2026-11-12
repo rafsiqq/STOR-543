@@ -8,17 +8,23 @@ from src.rl.learn.learner import Learner
 from src.rl.learn.predictions import selected_action_value
 
 
+def sarsa_bootstrap_ready(transition: LearningTransition, bootstrap: bool) -> bool:
+    if not bootstrap or transition.next_action_index is not None:
+        return True
+    if transition.truncated:
+        raise ValueError(
+            "SARSA truncation bootstrapping requires a next action; "
+            "supply one explicitly or disable bootstrap_on_truncation"
+        )
+    return False
+
+
 class OneStepSARSA(Learner):
     def update(self, transition: LearningTransition) -> dict[str, float]:
         if not self._check_transition(transition):
             return {"updated": 0.0}
         bootstrap = self._should_bootstrap(transition)
-        if bootstrap and transition.next_action_index is None:
-            if transition.truncated:
-                raise ValueError(
-                    "SARSA truncation bootstrapping requires a next action; "
-                    "supply one explicitly or disable bootstrap_on_truncation"
-                )
+        if not sarsa_bootstrap_ready(transition, bootstrap):
             return {"updated": 0.0, "waiting_for_next_action": 1.0}
 
         self.model.train()
