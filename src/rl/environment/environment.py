@@ -34,3 +34,9 @@ class EpisodicRLEnvironment(ABC):
         self.truncated = result.truncated
         
         return result
+    
+    def get_current_state(self) -> State:
+        if self.current_state is None:
+            raise RuntimeError("Cannot get current state prior to resetting environment")
+        
+        return self.current_state
