@@ -1,14 +1,20 @@
-"""Load configured models once and expose public method metadata."""
-
+# builtin
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 
+# external
 import numpy as np
+import torch
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 import yaml
 
+# internal
 from src.game.agent import GameAgent
-from src.game.constants import BOARD_SIZE, FEATURE_IN_DIM, POLICY_OUT_DIM
+from src.game.constants import BOARD_SIZE
+from src.game.models import build_model, model_spec
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling
+from src.rl.train.checkpoint import load_checkpoint
 from src.game.elements import GameState
 
 
@@ -22,7 +28,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    mode: Literal['policy', 'action_value']
+    algorithm: Literal['actor_critic', 'sarsa']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
 
     @model_validator(mode='after')
@@ -38,22 +44,20 @@ class ModelMethod:
         run_dir = config.run_dir
         if not run_dir.is_absolute():
             run_dir = PROJECT_ROOT / run_dir
-        parameters = run_dir / 'parameters'
-        expected = (
-            {'policy_weights.npy': (FEATURE_IN_DIM, POLICY_OUT_DIM),
-             'value_weights.npy': (FEATURE_IN_DIM, 1)}
-            if config.mode == 'policy' else {'q_weights.npy': (FEATURE_IN_DIM, 1)}
-        )
-        # Serving must never silently fall back to randomly initialized weights.
-        for filename, shape in expected.items():
-            weights = np.load(parameters / filename, allow_pickle=False)
-            if weights.shape != shape or not np.issubdtype(weights.dtype, np.floating) or not np.isfinite(weights).all():
-                raise ValueError(f'{parameters / filename}: expected finite floating weights with shape {shape}')
-        # Inference reads these instances; requests never change the player index.
-        self.agents = {
-            player: GameAgent(player_index=player, weights_path=str(parameters), mode=config.mode)
-            for player in (1, 2)
-        }
+        checkpoint = load_checkpoint(run_dir / 'checkpoint.pt')
+        metadata = checkpoint['metadata']
+        if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != model_spec(config.algorithm):
+            raise ValueError('Checkpoint architecture or algorithm does not match route configuration')
+        model = build_model(config.algorithm)
+        weights = checkpoint['learner']['model']
+        for name, tensor in weights.items():
+            if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():
+                raise ValueError(f'{name}: expected finite floating-point Torch weights')
+        model.load_state_dict(weights, strict=True)
+        model.eval()
+        strategy = PolicySampling() if config.algorithm == 'actor_critic' else EpsilonGreedy(epsilon=0.0)
+        self.agent = GameAgent(model, strategy)
+        self._lock = Lock()
 
     def metadata(self) -> dict:
         return {
@@ -67,8 +71,11 @@ class ModelMethod:
         if state.is_terminal():
             return None
         player = 1 if current_player == 1 else 2
-        action = self.agents[player].decide_inference(state)
-        return action.flattened_index()
+        if player != state.get_player_index():
+            raise ValueError('Requested player does not match the board turn')
+        with self._lock:
+            decision = self.agent.act(state, mode="evaluate")
+        return decision.action_taken.flattened_index()
 
 
 def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
@@ -81,7 +88,7 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
             if config.id in ('human', 'random') or config.id in methods:
                 raise ValueError(f'Duplicate or reserved method id: {config.id}')
             methods[config.id] = ModelMethod(config)
-        except (OSError, ValueError, TypeError, yaml.YAMLError) as error:
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError, yaml.YAMLError) as error:
             raise ValueError(f'Cannot load route config {path}: {error}') from error
     return methods
 

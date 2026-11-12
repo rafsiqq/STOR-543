@@ -29,6 +29,9 @@ class EpisodicRLEnvironment(ABC):
         if self.current_state is None:
             raise RuntimeError("Cannot step environment when current state is None")
         
+        if self.is_episode_over():
+            raise ValueError("Cannot take an action after the game has ended")
+
         result = self.simulator.transition(self.current_state, action)
         self.current_state = result.next_state
         self.truncated = result.truncated
