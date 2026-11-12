@@ -10,7 +10,7 @@ from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
 from src.game.elements import GameState
 from src.game.models import GameLinearModel, GameObservationEncoder
-from src.rl.agent.selection import PolicySampling
+from src.rl.agent.selection import PolicySampling, UniformRandom
 
 
 def test_encoding_is_player_relative_and_has_no_empty_fraction():
@@ -53,3 +53,14 @@ def test_agent_masks_illegal_actions_and_restores_module_mode():
     assert all(parameter.grad is None for parameter in model.parameters())
     with pytest.raises(ValueError, match="terminal"):
         agent.act(GameState(np.ones((BOARD_SIZE, BOARD_SIZE))))
+
+
+def test_value_only_agent_uses_a_fixed_uniform_behavior_policy():
+    state = GameState()
+    model = GameLinearModel(value=True)
+    agent = GameAgent(model, UniformRandom(), generator=torch.Generator().manual_seed(10))
+    for _ in range(5):
+        decision = agent.act(state)
+        assert decision.action_taken in state.get_valid_actions()
+        assert decision.log_probability == pytest.approx(-np.log(BOARD_SIZE ** 2))
+        assert isinstance(decision.value, float)

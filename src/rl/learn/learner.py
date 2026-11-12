@@ -94,6 +94,9 @@ class Learner(ABC):
             raise ValueError("Learner loss must be finite")
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
+        return self._step_optimizer()
+
+    def _step_optimizer(self) -> float:
         gradient_norm = nn.utils.clip_grad_norm_(
             self.parameters,
             self.max_grad_norm if self.max_grad_norm is not None else float("inf"),

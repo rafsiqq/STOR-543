@@ -13,7 +13,7 @@ import yaml
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE
 from src.game.models import build_model, model_spec
-from src.rl.agent.selection import EpsilonGreedy, PolicySampling
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.train.checkpoint import load_checkpoint
 from src.game.elements import GameState
 
@@ -28,7 +28,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa']
+    algorithm: Literal['actor_critic', 'sarsa', 'td_lambda']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
 
     @model_validator(mode='after')
@@ -55,7 +55,12 @@ class ModelMethod:
                 raise ValueError(f'{name}: expected finite floating-point Torch weights')
         model.load_state_dict(weights, strict=True)
         model.eval()
-        strategy = PolicySampling() if config.algorithm == 'actor_critic' else EpsilonGreedy(epsilon=0.0)
+        strategies = {
+            'actor_critic': PolicySampling(),
+            'sarsa': EpsilonGreedy(epsilon=0.0),
+            'td_lambda': UniformRandom(),
+        }
+        strategy = strategies[config.algorithm]
         self.agent = GameAgent(model, strategy)
         self._lock = Lock()
 

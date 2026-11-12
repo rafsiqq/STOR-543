@@ -3,20 +3,14 @@ from collections.abc import Hashable
 from typing import Any
 
 # external
-from torch import Tensor, nn
+from torch import nn
 from torch.optim import Optimizer
 
 # internal
 from src.rl.agent.selection.masking import masked_scores
 from src.rl.experience import LearningTransition
 from src.rl.learn.learner import Learner
-from src.rl.models import Prediction
-
-
-def state_value(prediction: Prediction) -> Tensor:
-    if prediction.values is None or prediction.values.shape != (1,):
-        raise ValueError("Actor-critic requires state values shaped [1]")
-    return prediction.values[0]
+from src.rl.learn.predictions import state_value
 
 
 class OneStepActorCritic(Learner):

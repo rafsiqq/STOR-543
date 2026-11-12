@@ -1,21 +1,11 @@
 # builtin
 
 # external
-from torch import Tensor
 
 # internal
 from src.rl.experience import LearningTransition
 from src.rl.learn.learner import Learner
-from src.rl.models import Prediction
-
-
-def selected_action_value(prediction: Prediction, action_index: int) -> Tensor:
-    values = prediction.action_values
-    if values is None or values.ndim != 2 or values.shape[0] != 1:
-        raise ValueError("SARSA requires action values shaped [1, actions]")
-    if not 0 <= action_index < values.shape[1]:
-        raise ValueError("Action index is out of bounds")
-    return values[0, action_index]
+from src.rl.learn.predictions import selected_action_value
 
 
 class OneStepSARSA(Learner):

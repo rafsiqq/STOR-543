@@ -9,9 +9,9 @@ from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.learn import GameTransitionEncoder
 from src.game.models import build_model, model_spec
-from src.rl.agent.selection import EpsilonGreedy, PolicySampling
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
-from src.rl.learn import OneStepActorCritic, OneStepSARSA
+from src.rl.learn import OneStepActorCritic, OneStepSARSA, TDLambda
 from src.rl.train import EpisodicTrainer
 
 
@@ -44,7 +44,8 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if seed is not None:
             torch.manual_seed(seed)
         model = build_model(algorithm, device=device)
-        strategy = EpsilonGreedy(**(strategy_kwargs or {})) if algorithm == "sarsa" else PolicySampling(**(strategy_kwargs or {}))
+        strategy_type = {"sarsa": EpsilonGreedy, "actor_critic": PolicySampling, "td_lambda": UniformRandom}[algorithm]
+        strategy = strategy_type(**(strategy_kwargs or {}))
         if isinstance(strategy, EpsilonGreedy) and epsilon_min > strategy.epsilon:
             raise ValueError("epsilon_min must not exceed the initial epsilon")
         generator = torch.Generator(device=device)
@@ -53,7 +54,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         else:
             generator.manual_seed(seed)
         agent = GameAgent(model, strategy, generator=generator)
-        learner_type = OneStepSARSA if algorithm == "sarsa" else OneStepActorCritic
+        learner_type = {"sarsa": OneStepSARSA, "actor_critic": OneStepActorCritic, "td_lambda": TDLambda}[algorithm]
         learner = learner_type(model, **(learner_kwargs or {}))
         self.algorithm = algorithm
         self.epsilon_min = epsilon_min

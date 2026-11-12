@@ -1,0 +1,5 @@
+id: td_lambda
+name: TD Lambda (Random Policy)
+run_dir: runs/torch_td_lambda
+algorithm: td_lambda
+board_sizes: [13]

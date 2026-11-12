@@ -12,12 +12,13 @@ from src.game.agent import GameAgent
 from src.game.elements import GameAction
 from src.game.train import GameTrainer
 from src.rl.experience import Decision
-from src.rl.learn import OneStepActorCritic, OneStepSARSA
+from src.rl.learn import OneStepActorCritic, OneStepSARSA, TDLambda
 
 
 @pytest.mark.parametrize("filename,learner", [
     ("one_step_actor_critic.yaml", OneStepActorCritic),
     ("one_step_td_action_value.yaml", OneStepSARSA),
+    ("td_lambda.yaml", TDLambda),
 ])
 def test_example_configs_construct_expected_components(tmp_path, filename, learner):
     config_path = Path(__file__).resolve().parents[2] / "configs" / "train" / filename
@@ -70,7 +71,7 @@ def test_unknown_constructor_options_rejected(tmp_path, options):
         GameTrainer(str(tmp_path), "sarsa", **options)
 
 
-@pytest.mark.parametrize("algorithm", ["actor_critic", "sarsa"])
+@pytest.mark.parametrize("algorithm", ["actor_critic", "sarsa", "td_lambda"])
 def test_yaml_cli_trains_and_saves_one_episode(tmp_path, monkeypatch, algorithm):
     moves = [(0, 0), (2, 0), (2, 1), (0, 1), (0, 2), (2, 2),
              (4, 0), (0, 3), (0, 4), (4, 1), (4, 2), (0, 5)]

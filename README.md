@@ -75,7 +75,7 @@ Example request to `/api/move/random`:
 ```
 
 Response: `{"action": 2}`. Actions are zero-based flat indices: `row * size + col`.
-The board is square, size 1–19, with 0 empty, 1 Black, and -1 White.
+The board is square, size 1â€“19, with 0 empty, 1 Black, and -1 White.
 `current_player` is 1 or -1; `stones_left` is 1 or 2. A full board returns
 `{"action": null}`. Invalid request structure returns 422.
 
@@ -98,8 +98,8 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic` or `sarsa`. `run_dir` is relative to the repository
-root or absolute. Models load from `<run_dir>/checkpoint.pt`; train both example
+`algorithm` is `actor_critic`, `sarsa`, or `td_lambda`. `run_dir` is relative to the repository
+root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. A missing or
 incompatible checkpoint stops startup with its route-config filename. Old NumPy
 checkpoints are incompatible with the new observation and Q-head architecture;
@@ -107,9 +107,11 @@ start fresh Torch runs. Existing NumPy run directories are left intact.
 
 Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` are
 reserved. The linear model requires the configured `BOARD_SIZE` (currently 13),
-while built-in players support sizes 1�19. Inference converts browser players
+while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking. Cached models are never trained by requests;
+greedy evaluation with legal masking for actor-critic and SARSA. The TD(lambda)
+route uses its fixed uniform random policy; its value head does not select moves.
+Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
 ### Training
@@ -119,9 +121,11 @@ Run from the repository root:
 ```bash
 uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
+uv run python -m scripts.train configs/train/td_lambda.yaml
 ```
 
-The first config trains actor-critic; the second trains one-step SARSA. Both use
+The first config trains actor-critic; the second trains one-step SARSA. The third
+trains a TD(lambda) state-value predictor under uniform random legal play. All use
 player-relative own-piece/opponent-piece observations, with no empty fraction.
 Policy logits and Q values follow row-major board indices.
 
@@ -172,6 +176,44 @@ node --test tests/display/test_game.mjs
 
 Tests cover game rules, collection boundaries, per-player terminal credit,
 analytical learner updates, checkpoint continuation, configuration, and web
-inference. Short runs check integration rather than learning quality. Eligibility
-traces, rollout algorithms (KLENT/PPO), and search (MCTS) are separate next steps;
+inference. Short runs check integration rather than learning quality. Rollout algorithms (KLENT/PPO) and search (MCTS) are separate next steps;
 they still need their own correctness checks and scheduling/data components.
+
+### TD(lambda) lifecycle baseline
+
+`algorithm: td_lambda` enables accumulating semi-gradient TD(lambda) for the value
+head. `learner_kwargs.trace_lambda` sets lambda in [0, 1]. This evaluates a fixed
+uniform random behavior policy; it does not improve a policy or implement
+SARSA(lambda). The standard update is `z = gamma * lambda * z + grad V(s)` followed
+by `weights += learning_rate * delta * z`, with a detached bootstrap target.
+Use plain SGD without momentum or weight decay. Optional gradient clipping changes
+the update magnitude deliberately; it is disabled by default.
+
+Each episode/player has its own detached trace tensors. Opponent moves do not
+advance that player's trace clock. Collection cutoffs retain traces; termination
+and environment truncation finalize the affected trajectory. Truncation can still
+bootstrap when `bootstrap_on_truncation: true`. Episode reset clears all traces.
+For aggregated transitions, the next trace decay uses the preceding transition's
+`decision_steps`; game transitions currently span one player decision each.
+
+Learner state dictionaries include active traces and their pending decay factors.
+Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
+trajectories against analytical lambda-return credit, interleave player updates,
+and check resets, collection cutoffs, duplicates, and checkpoint continuation.
+
+### Extending the framework
+
+The online trainers and TD(lambda) lifecycle tests form the baseline for new work.
+Keep environment rules in the simulator, action choice in agents/strategies, and
+losses and algorithm state in learners. Reuse chronological collection records;
+choose trajectory adapters and storage according to each method's needs.
+Add learners under `src/rl/learn/` and game prediction models under
+`src/game/models/`. The retained `src/rl/optimization/` and NumPy game-agent
+modules are legacy migration references.
+
+KLENT/PPO need rollout target construction and a collect/fitting schedule that
+holds behavior data fixed during optimization. MCTS needs a planner-backed agent,
+branchable simulation, and explicit player perspectives in its backups. These
+workflows can share game mechanics and observation/action encoding without
+inheriting the online trainer's one-step update schedule. Give each new method
+its own analytical target/loss tests and boundary tests before assessing win rates.
