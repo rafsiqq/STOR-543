@@ -94,7 +94,7 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
                 raise ValueError(f'Duplicate or reserved method id: {config.id}')
             methods[config.id] = ModelMethod(config)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, yaml.YAMLError) as error:
-            raise ValueError(f'Cannot load route config {path}: {error}') from error
+            print(f'Cannot load route config {path}: {error}')
     return methods
 
 

@@ -5,9 +5,6 @@ import numpy as np
 import pytest
 
 # internal
-from src.game.agent.action_value_function import GameQFunction
-from src.game.agent.epsilon_greedy_policy import GameEpsilonGreedyPolicy
-from src.game.agent.parametrized_policy import GameParametrizedPolicy
 from src.game.constants import BOARD_SIZE, WIN_COUNT, WIN_REWARD
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameEnvironment
@@ -160,27 +157,3 @@ def test_legal_actions_features_and_snapshots_after_multiple_moves():
         np.testing.assert_array_equal(state.board, board)
         for actual, expected in zip(state.get_representation(), features):
             np.testing.assert_array_equal(actual, expected)
-
-
-@pytest.mark.parametrize('mode', ['policy', 'greedy', 'exploration'])
-def test_policies_produce_legal_dataclass_actions_and_gradients(mode):
-    environment = GameEnvironment()
-    state = environment.reset()
-    state = environment.step(GameAction(1, (0, 0))).next_state
-    if mode == 'policy':
-        policy = GameParametrizedPolicy(player_index=2)
-    else:
-        q_function = GameQFunction(player_index=2)
-        policy = GameEpsilonGreedyPolicy(
-            player_index=2, q_function=q_function, epsilon=1.0 if mode == 'exploration' else 0.0
-        )
-
-    action = policy.choose_action(state)
-    assert action in state.get_valid_actions()
-    if mode == 'policy':
-        assert np.isfinite(policy.get_eligibility(state, action)).all()
-    else:
-        assert np.isfinite(q_function.evaluate(state, action))
-        assert np.isfinite(q_function.get_gradient(state, action)).all()
-    current = environment.step(action).next_state
-    assert current.board[action.move] == 2

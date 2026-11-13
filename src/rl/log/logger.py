@@ -16,18 +16,8 @@ import matplotlib.pyplot as plt
 
 
 class Logger:
-	_instance = None
-	_lock = threading.Lock()
-
 	def __init__(self, save_dir: str = "logs"):
 		self._init(save_dir)
-
-	@classmethod
-	def get_instance(cls, save_dir: str = "logs"):
-		with cls._lock:
-			if cls._instance is None:
-				cls._instance = cls(save_dir)
-			return cls._instance
 
 	def _init(self, save_dir: str = "logs"):
 		self._save_dir = os.path.abspath(save_dir)
@@ -37,7 +27,6 @@ class Logger:
   
 		self._global_step = 0
 		self._data_lock = threading.Lock()
-		self._initialized = True
 
 	def log_scalar(self, name: str, value: float,
 				   *, step: Optional[int] = None,

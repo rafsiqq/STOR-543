@@ -100,8 +100,8 @@ board_sizes: [13]
 
 `algorithm` is `actor_critic`, `sarsa`, or `sarsa_lambda`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
-runs before starting the server with the default route directory. A missing or
-incompatible checkpoint stops startup with its route-config filename. Old NumPy
+runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
+route-config filenames and skipped; the remaining routes stay available. Old NumPy
 checkpoints are incompatible with the new observation and Q-head architecture;
 start fresh Torch runs. Existing NumPy run directories are left intact.
 
@@ -221,8 +221,7 @@ Keep environment rules in the simulator, action choice in agents/strategies, and
 losses and algorithm state in learners. Reuse chronological collection records;
 choose trajectory adapters and storage according to each method's needs.
 Add learners under `src/rl/learn/` and game prediction models under
-`src/game/models/`. The retained `src/rl/optimization/` and NumPy game-agent
-modules are legacy migration references.
+`src/game/models/`.
 
 KLENT/PPO need rollout target construction and a collect/fitting schedule that
 holds behavior data fixed during optimization. MCTS needs a planner-backed agent,

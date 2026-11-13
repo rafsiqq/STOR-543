@@ -1,8 +1,8 @@
-save_path: runs/torch_sarsa
+save_path: runs/one_step_sarsa
 num_episodes: 1000
 algorithm: sarsa
 device: cpu
-seed: 543
+seed: 1
 resume: false
 strategy_kwargs:
   epsilon: 0.2

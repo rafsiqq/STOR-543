@@ -9,7 +9,7 @@ from src.game.constants import BOARD_SIZE, DRAW_REWARD, LOSS_REWARD, WIN_COUNT, 
 from src.game.elements import GameAction, GameState
 from src.game.elements.reward import GameReward
 from src.game.environment import GameEnvironment, GameSimulator
-from src.rl.model import KnownModel
+from src.rl.plan import SimulationSession
 
 
 class GameElementsTests(unittest.TestCase):
@@ -85,15 +85,15 @@ def test_state_snapshots_protect_board_and_cached_features():
 def test_simulation_branches_leave_live_environment_unchanged():
     environment = GameEnvironment()
     root = environment.reset()
-    model = KnownModel(GameSimulator())
-    model.set_tracking_state(root)
-    first = model.model_step(GameAction(1, (0, 0)))
+    session = SimulationSession(GameSimulator())
+    session.set_tracking_state(root)
+    first = session.model_step(GameAction(1, (0, 0)))
     assert environment.current_state is root
     assert root.board[0, 0] == 0
     assert first.next_state.board[0, 0] == 1
-    assert model.tracking_state is first.next_state
-    model.set_tracking_state(root)
-    second = model.model_step(GameAction(1, (1, 1)))
+    assert session.tracking_state is first.next_state
+    session.set_tracking_state(root)
+    second = session.model_step(GameAction(1, (1, 1)))
     assert second.next_state.board[0, 0] == 0
     assert first.next_state.board[1, 1] == 0
 

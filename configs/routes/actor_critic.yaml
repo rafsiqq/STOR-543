@@ -1,5 +1,5 @@
 id: actor_critic
 name: Actor Critic
-run_dir: runs/torch_actor_critic
+run_dir: runs/actor_critic
 algorithm: actor_critic
 board_sizes: [13]

@@ -10,7 +10,7 @@ from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
 from src.game.elements import GameState
 from src.game.models import GameLinearModel, GameObservationEncoder
-from src.rl.agent.selection import PolicySampling, UniformRandom
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 
 
 def test_encoding_is_player_relative_and_has_no_empty_fraction():
@@ -64,3 +64,16 @@ def test_value_only_agent_uses_a_fixed_uniform_behavior_policy():
         assert decision.action_taken in state.get_valid_actions()
         assert decision.log_probability == pytest.approx(-np.log(BOARD_SIZE ** 2))
         assert isinstance(decision.value, float)
+
+
+@pytest.mark.parametrize("strategy", [PolicySampling(), EpsilonGreedy(epsilon=0), EpsilonGreedy(epsilon=1)])
+def test_selection_strategies_return_legal_actions_without_retaining_gradients(strategy):
+    board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    board[0, 0] = 1
+    state = GameState(board)
+    model = GameLinearModel(policy=True, action_value=True)
+    agent = GameAgent(model, strategy, generator=torch.Generator().manual_seed(543))
+    decision = agent.act(state)
+    assert decision.action_taken in state.get_valid_actions()
+    assert decision.action_taken.player_index == 2
+    assert all(parameter.grad is None for parameter in model.parameters())

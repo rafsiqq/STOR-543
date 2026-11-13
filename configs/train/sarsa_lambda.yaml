@@ -1,8 +1,8 @@
-save_path: runs/torch_sarsa_lambda
+save_path: runs/sarsa_lambda
 num_episodes: 1000
 algorithm: sarsa_lambda
 device: cpu
-seed: 543
+seed: 13
 resume: false
 strategy_kwargs:
   epsilon: 0.2

@@ -127,7 +127,7 @@ def test_finished_positions_have_no_suggestion(configured_routes, id, ended):
 
 
 @pytest.mark.parametrize('failure', ['missing', 'shape', 'nan', 'corrupt'])
-def test_checkpoint_errors_fail_startup_with_config_path(configured_routes, failure):
+def test_checkpoint_errors_skip_the_route_and_report_config_path(configured_routes, failure, capsys):
     path = configured_routes.parent / 'td' / 'checkpoint.pt'
     if failure == 'missing':
         path.unlink()
@@ -140,29 +140,32 @@ def test_checkpoint_errors_fail_startup_with_config_path(configured_routes, fail
         checkpoint['learner']['model']['q_head.weight'].fill_(float('nan'))
         torch.save(checkpoint, path)
     else:
-        path.write_bytes(b'not numpy')
-    with pytest.raises(ValueError, match='td.yaml'):
-        with TestClient(create_app(configured_routes)):
-            pass
+        path.write_bytes(b'not a Torch checkpoint')
+    with TestClient(create_app(configured_routes)) as client:
+        methods = {method['id'] for method in client.get('/api/methods').json()}
+        assert 'td' not in methods
+        assert {'actor', 'sarsa_lambda'} <= methods
+        assert client.post('/api/move/td', json=position()).status_code == 404
+    assert 'td.yaml' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('change', [
     {'id': 'random'}, {'id': 'human'}, {'id': 'bad/path'}, {'algorithm': 'typo'},
     {'board_sizes': [9]}, {'unknown': True},
 ])
-def test_invalid_route_configs_are_rejected(configured_routes, change):
+def test_invalid_route_configs_are_skipped(configured_routes, change, capsys):
     path = configured_routes / 'td.yaml'
     config = yaml.safe_load(path.read_text())
     config.update(change)
     path.write_text(yaml.safe_dump(config), encoding='utf-8')
-    with pytest.raises(ValueError, match='td.yaml'):
-        load_methods(configured_routes)
+    assert 'td' not in load_methods(configured_routes)
+    assert 'td.yaml' in capsys.readouterr().out
 
 
-def test_duplicate_method_ids_are_rejected(configured_routes):
+def test_duplicate_method_ids_are_skipped_and_reported(configured_routes, capsys):
     (configured_routes / 'duplicate.yml').write_text((configured_routes / 'td.yaml').read_text())
-    with pytest.raises(ValueError, match='Duplicate'):
-        load_methods(configured_routes)
+    assert set(load_methods(configured_routes)) == {'actor', 'td', 'sarsa_lambda'}
+    assert 'Duplicate' in capsys.readouterr().out
 
 
 def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
@@ -199,7 +202,7 @@ def test_sarsa_lambda_route_uses_greedy_learned_q_values(configured_routes, play
             assert response.json() == {'action': 8}
 
 
-def test_sarsa_lambda_route_rejects_a_value_only_td_checkpoint(configured_routes):
+def test_sarsa_lambda_route_skips_a_value_only_td_checkpoint(configured_routes, capsys):
     run = configured_routes.parent / 'value_only'
     trainer = GameTrainer(str(run), 'td_lambda', plot_metrics=False)
     trainer.save_results()
@@ -207,5 +210,5 @@ def test_sarsa_lambda_route_rejects_a_value_only_td_checkpoint(configured_routes
     config = yaml.safe_load(path.read_text())
     config['run_dir'] = str(run)
     path.write_text(yaml.safe_dump(config))
-    with pytest.raises(ValueError, match='sarsa_lambda.yaml'):
-        load_methods(configured_routes)
+    assert 'sarsa_lambda' not in load_methods(configured_routes)
+    assert 'sarsa_lambda.yaml' in capsys.readouterr().out

@@ -7,7 +7,7 @@ from src.rl.elements import State, Action
 from src.rl.environment import Simulator, StepResult
 
 
-class KnownModel:
+class SimulationSession:
     def __init__(self, simulator: Simulator):
         self.simulator: Simulator = simulator
         self.tracking_state: State | None = None

@@ -1,5 +1,5 @@
 id: sarsa_lambda
 name: SARSA Lambda
-run_dir: runs/torch_sarsa_lambda
+run_dir: runs/sarsa_lambda
 algorithm: sarsa_lambda
 board_sizes: [13]
