@@ -1,11 +1,15 @@
+# builtin
 import unittest
 
+# external
 import numpy as np
 
+# internal
 from src.game.constants import BOARD_SIZE, DRAW_REWARD, LOSS_REWARD, WIN_COUNT, WIN_REWARD
 from src.game.elements import GameAction, GameState
 from src.game.elements.reward import GameReward
-from src.game.environment import GameEnvironment
+from src.game.environment import GameEnvironment, GameSimulator
+from src.rl.plan import SimulationSession
 
 
 class GameElementsTests(unittest.TestCase):
@@ -14,7 +18,8 @@ class GameElementsTests(unittest.TestCase):
         previous = environment.reset()
         action = previous.get_valid_actions()[0]
 
-        current, reward = environment.step(action)
+        result = environment.step(action)
+        current, reward = result.next_state, result.reward
 
         self.assertEqual(action, GameAction(player_index=1, move=(0, 0)))
         self.assertEqual(current.board[action.move], 1)
@@ -35,7 +40,8 @@ class GameElementsTests(unittest.TestCase):
         environment.current_state = GameState(board=board)
         previous = environment.current_state
 
-        current, reward = environment.step(GameAction(1, (0, WIN_COUNT - 1)))
+        result = environment.step(GameAction(1, (0, WIN_COUNT - 1)))
+        current, reward = result.next_state, result.reward
 
         self.assertTrue(current.is_terminal())
         self.assertTrue(environment.is_episode_over())
@@ -60,3 +66,46 @@ class GameElementsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_state_snapshots_protect_board_and_cached_features():
+    board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    state = GameState(board)
+    board[0, 0] = 1
+    assert state.board[0, 0] == 0
+    with np.testing.assert_raises(ValueError):
+        state.board[0, 0] = 1
+    with np.testing.assert_raises(ValueError):
+        state.board.setflags(write=True)
+    for feature in state.get_representation():
+        with np.testing.assert_raises(ValueError):
+            feature[0] = 3
+
+
+def test_simulation_branches_leave_live_environment_unchanged():
+    environment = GameEnvironment()
+    root = environment.reset()
+    session = SimulationSession(GameSimulator())
+    session.set_tracking_state(root)
+    first = session.model_step(GameAction(1, (0, 0)))
+    assert environment.current_state is root
+    assert root.board[0, 0] == 0
+    assert first.next_state.board[0, 0] == 1
+    assert session.tracking_state is first.next_state
+    session.set_tracking_state(root)
+    second = session.model_step(GameAction(1, (1, 1)))
+    assert second.next_state.board[0, 0] == 0
+    assert first.next_state.board[1, 1] == 0
+
+
+def test_action_encoding_and_masks_use_the_same_board_indices():
+    environment = GameEnvironment()
+    environment.reset()
+    state = environment.step(GameAction(1, (0, 0))).next_state
+    mask = state.get_legal_action_mask()
+    assert mask.shape == (BOARD_SIZE ** 2,)
+    assert not mask[0]
+    for action in state.get_valid_actions():
+        index = action.flattened_index()
+        assert mask[index]
+        assert GameAction.from_flattened_index(2, index) == action

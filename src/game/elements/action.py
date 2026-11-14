@@ -18,3 +18,10 @@ class GameAction(Action):
         row, col = self.move
         
         return row * BOARD_SIZE + col
+
+    @classmethod
+    def from_flattened_index(cls, player_index: int, index: int) -> "GameAction":
+        if not 0 <= index < BOARD_SIZE * BOARD_SIZE:
+            raise ValueError("Action index is out of bounds")
+        
+        return cls(player_index, divmod(int(index), BOARD_SIZE))

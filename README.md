@@ -6,6 +6,36 @@ A playable Connect6 game in Python, built as a testbed for experimenting with RL
 
 **Requirements:** [uv](https://docs.astral.sh/uv/).
 
+### PyTorch builds
+
+The default uv environment installs CPU PyTorch, including on Linux:
+
+```bash
+uv sync --locked
+uv run --locked python -c "import torch; print(torch.__version__, torch.version.cuda)"
+```
+
+For an NVIDIA compute node using the CUDA 13.0 build, disable the default `cpu`
+dependency group and enable the `cu130` extra:
+
+```bash
+uv sync --locked --no-group cpu --extra cu130
+uv run --locked --no-group cpu --extra cu130 python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+uv run --locked --no-group cpu --extra cu130 python -m scripts.train configs/train/one_step_actor_critic.yaml
+```
+
+Keep these flags on subsequent `uv run` commands in the GPU environment. A plain
+`uv sync` or `uv run` selects the CPU group again. The CPU group and CUDA extra
+are mutually exclusive. `--no-dev` can additionally omit development dependencies;
+`--no-default-groups` also omits CPU PyTorch unless another backend is selected.
+
+CUDA wheels require Linux or Windows, a compatible NVIDIA GPU, and an NVIDIA
+driver supporting CUDA 13.0. Check GPU availability on an allocated compute node;
+login nodes may not expose a GPU. Selecting the CUDA build installs the numerical
+backend; set `device: cuda` in the training YAML to move models and observations to the GPU.
+
+Backend selection uses uv's [PyTorch index configuration](https://docs.astral.sh/uv/guides/integration/pytorch/).
+
 ### Browser interface
 
 From the repository root:
@@ -23,7 +53,7 @@ Each browser tab owns its game in memory. Refreshing starts a new game; tabs
 are independent, and restarting the server does not clear an open tab's game.
 The frontend handles turns, move validation, history, wins, and draws. Human
 moves and resets need no API calls. Select **Random**, **Actor Critic**, or
-**TD Action Value** for either player to request computer moves, one stone at a
+**SARSA** for either player to request computer moves, one stone at a
 time (including two-stone turns). Trained models require their configured board
 size; their options are disabled when the current game uses a different size.
 Changing the board-size selector starts a new game immediately.
@@ -45,7 +75,7 @@ Example request to `/api/move/random`:
 ```
 
 Response: `{"action": 2}`. Actions are zero-based flat indices: `row * size + col`.
-The board is square, size 1–19, with 0 empty, 1 Black, and -1 White.
+The board is square, size 1â€“19, with 0 empty, 1 Black, and -1 White.
 `current_player` is 1 or -1; `stones_left` is 1 or 2. A full board returns
 `{"action": null}`. Invalid request structure returns 422.
 
@@ -58,160 +88,144 @@ Python environments used for training and terminal play keep their own rules.
 
 ### Configuring web players
 
-The server loads every `.yaml` or `.yml` file in `configs/routes/` at startup.
-For example:
+The server loads every `.yaml` or `.yml` file in `configs/routes/` at startup:
 
 ```yaml
 id: actor_critic
 name: Actor Critic
-run_dir: runs/one_step_actor_critic
-mode: policy
+run_dir: runs/torch_actor_critic
+algorithm: actor_critic
 board_sizes: [13]
 ```
 
-This exposes `/api/move/actor_critic` and adds **Actor Critic** to both player
-selectors. `mode` is `policy` or `action_value`; `run_dir` is relative to the
-repository root, or an absolute path. Weights load from `<run_dir>/parameters`.
-The current model architecture uses `BOARD_SIZE` from `src/game/constants.py`.
-Each route's `board_sizes` must contain exactly that size, and its checkpoint
-must have matching dimensions. Human and Random support sizes 1–19 independently
-of the training board size.
+`algorithm` is `actor_critic`, `sarsa`, or `sarsa_lambda`. `run_dir` is relative to the repository
+root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
+runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
+route-config filenames and skipped; the remaining routes stay available. Old NumPy
+checkpoints are incompatible with the new observation and Q-head architecture;
+start fresh Torch runs. Existing NumPy run directories are left intact.
 
-Add another file with a unique `id` and restart the server to expose another
-trained run. No frontend edits are needed. `human` and `random` are reserved
-built-in IDs. Invalid configs, missing checkpoints, and incompatible or
-nonfinite weights stop startup with the config filename in the error.
-
-Models are cached at startup separately for Black and White. Browser values
-`1`/`-1` are converted to training values `1`/`2` during inference. Training does
-not change the server's cached weights; restart to load a newer checkpoint.
-
-Run the API tests with `uv run pytest`. Run the frontend rules tests with
-`node --test tests/display/test_game.mjs` (Node.js 22.7+).
-
-### Terminal interface
-
-```bash
-uv run python src/connect6.py
-```
-
-This starts a game where you play Black (`X`) against a simple heuristic bot playing White (`O`).
+Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` are
+reserved. The linear model requires the configured `BOARD_SIZE` (currently 13),
+while built-in players support sizes 1–19. Inference converts browser players
+`1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
+greedy evaluation with legal masking for actor-critic, SARSA, and SARSA(lambda).
+Cached models are never trained by requests;
+restart the server to load a newer checkpoint.
 
 ### Training
 
-Run the training script as a module from the repository root so that Python
-can resolve the project's `src.` imports:
+Run from the repository root:
 
 ```bash
 uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
+uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
+uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 ```
 
-Use `configs/train/one_step_td_action_value.yaml` for epsilon-greedy action-value
-training. Each config contains `save_path`, `num_episodes`, and `mode` (`policy`
-or `action_value`). `policy_kwargs` and `optimization_kwargs` are forwarded to
-the selected policy and optimizer constructors, overriding the existing defaults.
-Unknown constructor arguments raise an error. The actor-critic policy currently
-has no additional constructor options; its learning rates belong in
-`optimization_kwargs`.
+The first config trains actor-critic; the second trains one-step SARSA. The third
+trains SARSA(lambda) with accumulating eligibility traces and epsilon-greedy
+action selection. All use
+player-relative own-piece/opponent-piece observations, with no empty fraction.
+Policy logits and Q values follow row-major board indices.
 
-`value_function_kwargs` and `q_function_kwargs` can also forward constructor
-options to the corresponding component; both are empty with the current models.
-Player indices and component dependencies are supplied by the agent.
-
-Paths are relative to the working directory. By default, training loads existing
-parameters from `<save_path>/parameters` when available and saves results there.
-The trainer always uses that parameter directory; `weights_path` is not a config
-option. Use a new `save_path` to start a fresh run.
-
-## The rules
-
-Connect6 is a tic-tac-toe variant played on a grid (19×19 by default).
-
-1. **Black moves first and places just 1 stone.**
-2. After that, **each player places 2 stones per turn**, alternating turns.
-3. **The first player to get 6 or more stones in a row wins.** Rows can be horizontal, vertical, or diagonal. Lines longer than 6 also count.
-4. A win counts **immediately**. If your first stone of a turn completes six in a row, the game ends right there.
-5. If the board fills up with no winner, the game is a draw.
-
-The 1-then-2 structure exists to offset the usual advantage of moving first.
-
-## Making a move
-
-The board is displayed with letters across the top and numbers down the side:
-
-```
-    A  B  C  D  E  F  G  H  J
-  1 .  .  .  .  .  .  .  .  .  1
-  2 .  .  .  .  .  .  .  .  .  2
-  3 .  .  .  .  .  .  .  .  .  3
-  4 .  .  .  .  X  .  .  .  .  4
-  5 .  .  .  .  .  O* .  .  .  5
-  ...
+```yaml
+save_path: runs/torch_sarsa
+num_episodes: 1000
+algorithm: sarsa
+device: cpu
+seed: 543
+resume: false
+strategy_kwargs:
+  epsilon: 0.2
+epsilon_min: 0.01
+epsilon_decay: 0.999
+learner_kwargs:
+  discount: 0.99
+  learning_rate: 0.01
 ```
 
-- `X` = Black, `O` = White, `.` = empty
-- A `*` marks the stones placed in the most recent turn
-- Column letters skip `I` (as in Go): `A B C D E F G H J K L M N O P Q R S T`
-- Row 1 is at the top
+`learner_kwargs` configures the Torch learner, including optional gradient clipping
+with `max_grad_norm`. Actor-critic supports `value_loss_weight`; a single optimizer
+updates the combined policy and value loss. `strategy_kwargs` configures action
+selection (currently `epsilon` for SARSA, no options for policy sampling). Unknown
+options fail explicitly. SARSA epsilon decays once per completed episode under
+the trainer's schedule. Discounting advances once per player decision, including
+each placement within a two-stone turn.
 
-When prompted, type a move in either format:
+The online trainer collects one stone at a time, adapts per-player transitions,
+encodes them, and updates the learner. SARSA waits for the actual next action;
+actor-critic does not. Both players receive terminal credit. Other collection and
+fitting schedules can use the same collector, models, and decision interface.
 
-| Format | Example | Meaning |
-|---|---|---|
-| Letter + number | `K10` | column K, row 10 |
-| Row + column (1-indexed) | `10 9` | row 10, column 9 |
+Checkpoints are saved every `checkpoint_interval` episodes (default 100) and at
+the end of `train_multiple()`. They include model/optimizer state, completed episode
+and update counts, RNG state, exploration state, learner temporal state, and logs.
+Set `resume: true` to continue an existing checkpoint; `num_episodes` means that
+many **additional** episodes. Existing Torch checkpoints are never overwritten by
+an accidental fresh run. Resume is supported between episodes, not mid-episode.
+CSV logs and optional plots are written under `<save_path>/logs`; use
+`plot_metrics: false` to skip plots. Paths are relative to the working directory.
 
-Case doesn't matter. On your turn you'll be prompted **twice** (except for Black's very first move), and the status line tells you which stone you're placing, e.g. `Black (X) to place 2nd of 2 stones.`
-
-Type `q` at any prompt to quit. Invalid or occupied spots just re-prompt you.
-
-## Game options
+### Validation
 
 ```bash
-python connect6.py --black human --white human       # two humans, same terminal
-python connect6.py --black heuristic --white human   # you play White
-python connect6.py --size 13                         # smaller board (any size up to 19)
+uv run pytest
+node --test tests/display/test_game.mjs
 ```
 
-| Flag | Choices | Default | Description |
-|---|---|---|---|
-| `--black` | `human`, `random`, `heuristic` | `human` | Who plays Black |
-| `--white` | `human`, `random`, `heuristic` | `heuristic` | Who plays White |
-| `--size` | 1 to 19 | `19` | Board size |
-| `--games` | any integer | `1` | If > 1, runs a head-to-head evaluation instead of a single game |
-| `--quiet` | (flag) | off | Don't print boards |
+Tests cover game rules, collection boundaries, per-player terminal credit,
+analytical learner updates, checkpoint continuation, configuration, and web
+inference. Short runs check integration rather than learning quality. Rollout algorithms (KLENT/PPO) and search (MCTS) are separate next steps;
+they still need their own correctness checks and scheduling/data components.
 
-Smaller boards (e.g. `--size 13`) make for quicker games.
+### Eligibility trace learners
 
-### The built-in opponents
+`algorithm: sarsa_lambda` learns action values online using accumulating
+semi-gradient SARSA(lambda). `learner_kwargs.trace_lambda` sets lambda in [0, 1].
+Its bootstrap uses the actual executed next action, including exploratory actions;
+it does not substitute the greedy action or clear traces on exploration.
+Nonterminal updates wait for that next action without advancing trace state.
+With lambda zero it reduces to the existing one-step SARSA update.
 
-- **`random`**: plays uniformly random legal moves.
-- **`heuristic`**: takes an immediate win if it has one, blocks a single-stone win by you, and otherwise plays near existing stones. It does **not** understand double threats, so it's beatable.
+The standard update is `z = gamma * lambda * z + grad Q(s, a)` followed by
+`weights += learning_rate * delta * z`, with a detached bootstrap target.
+Use plain SGD without momentum or weight decay. Optional gradient clipping changes
+the update magnitude deliberately; it is disabled by default. Training uses the
+same explicit episode-level epsilon schedule as one-step SARSA; web inference
+uses greedy legal actions from the learned Q head.
 
-## Playing against your own AI / running experiments
+The SARSA(lambda) examples replace the earlier TD(lambda) training and web configs
+and use `runs/torch_sarsa_lambda`. Value-only TD(lambda) remains available as a
+prediction baseline through `TDLambda` and `GameTrainer(algorithm="td_lambda")`.
+It evaluates a fixed uniform random policy and does not improve action selection.
 
-Agents are just functions: `agent(game) -> action`, where `action` is a flat board index (`row * size + col`).
+Each episode/player has its own detached trace tensors. Opponent moves do not
+advance that player's trace clock. Collection cutoffs retain traces; termination
+and environment truncation finalize the affected trajectory. SARSA truncation
+bootstrapping requires an explicitly supplied next action; alternatively set
+`bootstrap_on_truncation: false`. Episode reset clears all traces. For aggregated
+transitions, the next trace decay uses the preceding transition's `decision_steps`;
+game transitions currently span one player decision each.
 
-```python
-from src.display.connect6 import Connect6, play_game, evaluate, random_agent, heuristic_agent
+Both learners share `TraceLearner` for trace accumulation and lifecycle handling.
+Learner state dictionaries include active traces and their pending decay factors.
+Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
+trajectories against analytical lambda-return credit, interleave player updates,
+and check resets, collection cutoffs, duplicates, and checkpoint continuation.
 
-# Watch one game
-play_game(heuristic_agent, random_agent, size=15)
+### Extending the framework
 
-# Compare two agents over 100 games (colors alternate automatically)
-print(evaluate(heuristic_agent, random_agent, n_games=100, size=15))
-```
+The online trainers and eligibility-trace lifecycle tests form the baseline for new work.
+Keep environment rules in the simulator, action choice in agents/strategies, and
+losses and algorithm state in learners. Reuse chronological collection records;
+choose trajectory adapters and storage according to each method's needs.
+Add learners under `src/rl/learn/` and game prediction models under
+`src/game/models/`.
 
-Using the environment directly (one step = one stone):
-
-```python
-game = Connect6(size=15)
-obs = game.reset()                    # shape (4, 15, 15)
-while not game.done:
-    action = my_agent(game)
-    obs, reward, done, info = game.step(action)
-```
-
-Useful methods: `legal_actions()`, `legal_mask()`, `would_win(action)`, `copy()` (for MCTS rollouts), and `get_observation()`.
-
-The observation planes, from the current player's perspective, are: your stones, opponent stones, the last move, and a flag set when you're placing the second stone of your turn.
+KLENT/PPO need rollout target construction and a collect/fitting schedule that
+holds behavior data fixed during optimization. MCTS needs a planner-backed agent,
+branchable simulation, and explicit player perspectives in its backups. These
+workflows can share game mechanics and observation/action encoding without
+inheriting the online trainer's one-step update schedule. Give each new method
+its own analytical target/loss tests and boundary tests before assessing win rates.

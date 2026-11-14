@@ -1,5 +1,5 @@
 id: actor_critic
 name: Actor Critic
-run_dir: runs/one_step_actor_critic
-mode: policy
+run_dir: runs/actor_critic
+algorithm: actor_critic
 board_sizes: [13]

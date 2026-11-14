@@ -1,0 +1,7 @@
+{
+	"python.analysis.importFormat": "absolute",
+	"python.analysis.autoImportCompletions": true,
+	"python.analysis.autoSearchPaths": false,
+	"python.analysis.extraPaths": ["${workspaceFolder}"],
+	"python.analysis.includeAliasesFromUserFiles": true
+}

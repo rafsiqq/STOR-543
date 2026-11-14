@@ -1,87 +1,112 @@
 # builtin
-from typing import Literal
+from pathlib import Path
 
 # external
+import torch
 
 # internal
-from src.rl.train import EpisodicTrainer, StepHistory
-from src.game.elements import GameState, GameAction, GameReward
-from src.game.environment import GameEnvironment
 from src.game.agent import GameAgent
+from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
+from src.game.learn import GameTransitionEncoder
+from src.game.models import build_model, model_spec
+from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
+from src.rl.experience import StepRecord
+from src.rl.learn import OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
+from src.rl.train import EpisodicTrainer
 
 
-class GameTrainer(EpisodicTrainer):
-    def __init__(self, save_path: str, mode: Literal["policy", "action_value"], **agent_kwargs):
-        self._mode: Literal["policy", "action_value"] = mode
-        self._agent_kwargs = dict(agent_kwargs)
-        self._current_player = 1
-        super().__init__(save_path)
-
-    def _setup_environment(self):
-        self._environment = GameEnvironment()
-
-    def _setup_agent(self):
-        self._agent: GameAgent = GameAgent(
-            player_index=self._current_player, 
-            weights_path=f"{self._save_path}/parameters",
-            mode=self._mode,
-            **self._agent_kwargs,
+class GameTrainer(EpisodicTrainer[GameTransition]):
+    def __init__(
+        self,
+        save_path: str,
+        algorithm: str,
+        *,
+        device: str = "cpu",
+        seed: int | None = None,
+        learner_kwargs: dict | None = None,
+        strategy_kwargs: dict | None = None,
+        epsilon_min: float = 0.01,
+        epsilon_decay: float = 0.999,
+        resume: bool = False,
+        checkpoint_interval: int = 100,
+        plot_metrics: bool = True,
+    ):
+        model_spec(algorithm)
+        if not 0 <= epsilon_min <= 1 or not 0 < epsilon_decay <= 1:
+            raise ValueError("Invalid epsilon schedule")
+        if seed is not None and type(seed) is not int:
+            raise ValueError("seed must be an integer or null")
+        destination = Path(save_path)
+        if not resume and (destination / "checkpoint.pt").exists():
+            raise ValueError("Checkpoint already exists; enable resume or choose a new save_path")
+        if (destination / "parameters").exists() and not (destination / "checkpoint.pt").exists():
+            raise ValueError("Legacy NumPy run; choose a new save_path for Torch training")
+        if seed is not None:
+            torch.manual_seed(seed)
+        model = build_model(algorithm, device=device)
+        strategy_type = {
+            "sarsa": EpsilonGreedy,
+            "sarsa_lambda": EpsilonGreedy,
+            "actor_critic": PolicySampling,
+            "td_lambda": UniformRandom,
+        }[algorithm]
+        strategy = strategy_type(**(strategy_kwargs or {}))
+        if isinstance(strategy, EpsilonGreedy) and epsilon_min > strategy.epsilon:
+            raise ValueError("epsilon_min must not exceed the initial epsilon")
+        generator = torch.Generator(device=device)
+        if seed is None:
+            generator.seed()
+        else:
+            generator.manual_seed(seed)
+        agent = GameAgent(model, strategy, generator=generator)
+        learner_type = {
+            "sarsa": OneStepSARSA,
+            "sarsa_lambda": SARSALambda,
+            "actor_critic": OneStepActorCritic,
+            "td_lambda": TDLambda,
+        }[algorithm]
+        learner = learner_type(model, **(learner_kwargs or {}))
+        self.algorithm = algorithm
+        self.epsilon_min = epsilon_min
+        self.epsilon_decay = epsilon_decay
+        super().__init__(
+            save_path,
+            collector=GameCollector(agent),
+            adapter=GameTrajectoryAdapter(),
+            encode_transition=GameTransitionEncoder().encode,
+            learner=learner,
+            reward_metrics=self._reward_metrics,
+            checkpoint_interval=checkpoint_interval,
+            plot_metrics=plot_metrics,
         )
-        
-    def _before_episode(self):
-        self._current_player: int = 1
-        self._turn_moves_left: int = 1
-        self._agent.set_player_index(self._current_player)
-        self._player_histories: dict[int, StepHistory] = {
-            1: StepHistory(),
-            2: StepHistory(),
-        }
-        
-    def _update_nonterminal(
-        self, 
-        state: GameState, 
-        action: GameAction, 
-        reward: GameReward,
-        next_state: GameState,
-        *,
-        step: int,
-    ):
-        update_index = action.player_index
-        self._player_histories[update_index].append_next(state, action, reward)
-        
-        self._train_steps(update_index, step)
-    
-    def _update_terminal(
-        self, 
-        state: GameState, 
-        action: GameAction, 
-        reward: GameReward,
-        next_state: GameState,
-        *,
-        step: int,
-    ):
-        self._player_histories[action.player_index].append_next(state, action, reward)
-        
-        self._player_histories[1].append_terminal(next_state, override_reward=reward)
-        self._player_histories[2].append_terminal(next_state, override_reward=reward)
-        
-        for player_index in [1, 2]:
-            self._train_steps(player_index, step)
+        if resume:
+            self.load_checkpoint()
 
-    def _train_steps(self, player_index: int, timestep: int):
-        self._agent.set_player_index(player_index)
-        self._train_history(self._player_histories[player_index], timestep)
-
-    def _get_reward_metrics(self, state: GameState, action: GameAction, reward: GameReward) -> dict[str, float]:
+    def _reward_metrics(self, record: StepRecord) -> dict[str, float]:
         return {
-            "episode_reward/player_1": reward.get_reward_for(1),
-            "episode_reward/player_2": reward.get_reward_for(2),
+            f"episode_reward/player_{player}": record.result.reward.get_reward_for(player)
+            for player in (1, 2)
         }
-    
-    def _after_step(self):
-        self._turn_moves_left -= 1
-        
-        if self._turn_moves_left == 0:
-            self._current_player = 2 if (self._current_player == 1) else 1
-            self._agent.set_player_index(self._current_player)
-            self._turn_moves_left = 2
+
+    def _after_episode(self):
+        strategy = self.collector.agent.strategy
+        if isinstance(strategy, EpsilonGreedy):
+            strategy.epsilon = max(self.epsilon_min, strategy.epsilon * self.epsilon_decay)
+            self.logger.log_scalar("epsilon", strategy.epsilon, episode=self.completed_episodes)
+
+    def _checkpoint_metadata(self) -> dict:
+        return {
+            "algorithm": self.algorithm,
+            "model_spec": model_spec(self.algorithm),
+            "epsilon_min": self.epsilon_min,
+            "epsilon_decay": self.epsilon_decay,
+        }
+
+    def _strategy_state(self) -> dict:
+        strategy = self.collector.agent.strategy
+        return {"epsilon": strategy.epsilon} if isinstance(strategy, EpsilonGreedy) else {}
+
+    def _restore_strategy_state(self, state: dict):
+        strategy = self.collector.agent.strategy
+        if isinstance(strategy, EpsilonGreedy):
+            strategy.epsilon = state["epsilon"]

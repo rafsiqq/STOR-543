@@ -1,15 +1,16 @@
-"""Serve the demo UI and stateless, single-stone move suggestions."""
-
+# builtin
 from pathlib import Path
 from contextlib import asynccontextmanager
 from random import choice
 from typing import Annotated
 
+# external
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
+# internal
 from src.display.methods import PROJECT_ROOT, builtin_methods, load_methods
 
 
@@ -62,7 +63,10 @@ def create_app(config_dir: str | Path | None = None) -> FastAPI:
             if len(request.board) not in method.config.board_sizes:
                 sizes = ', '.join(f'{size} × {size}' for size in method.config.board_sizes)
                 raise HTTPException(status_code=422, detail=f'{method.config.name} supports board sizes: {sizes}')
-            return MoveResponse(action=method.suggest(request.board, request.current_player))
+            try:
+                return MoveResponse(action=method.suggest(request.board, request.current_player))
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
         size = len(request.board)
         actions = [
             row * size + col

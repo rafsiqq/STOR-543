@@ -1,0 +1,14 @@
+save_path: runs/sarsa_lambda
+num_episodes: 1000
+algorithm: sarsa_lambda
+device: cpu
+seed: 13
+resume: false
+strategy_kwargs:
+  epsilon: 0.2
+epsilon_min: 0.01
+epsilon_decay: 0.999
+learner_kwargs:
+  discount: 0.99
+  learning_rate: 0.01
+  trace_lambda: 0.8

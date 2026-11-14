@@ -1,8 +1,9 @@
-save_path: runs/one_step_actor_critic
+save_path: runs/actor_critic
 num_episodes: 1000
-mode: policy
-policy_kwargs: {}
-optimization_kwargs:
+algorithm: actor_critic
+device: cpu
+seed: 118
+resume: false
+learner_kwargs:
   discount: 0.99
-  policy_step_size: 0.01
-  value_step_size: 0.01
+  learning_rate: 0.01

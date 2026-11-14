@@ -4,53 +4,12 @@ from abc import ABC, abstractmethod
 # external
 
 # internal
-from src.rl.elements import State, Action, Reward
-from src.rl.agent.policies.policy import Policy
-from src.rl.agent.value_function import ValueFunction
-from src.rl.agent.action_value_function import ActionValueFunction
-from src.rl.optimization import OptimizationMethod
+from src.rl.agent.selection import ActMode
+from src.rl.elements import State
+from src.rl.experience import Decision
 
 
 class Agent(ABC):
-    
-    @property
     @abstractmethod
-    def policy(self) -> Policy:
+    def act(self, state: State, *, mode: ActMode = "collect") -> Decision:
         pass
-    
-    @property
-    @abstractmethod
-    def value_function(self) -> ValueFunction | None:
-        pass
-
-    @property
-    @abstractmethod
-    def q_function(self) -> ActionValueFunction | None:
-        pass
-    
-    @property
-    @abstractmethod
-    def optimization_method(self) -> OptimizationMethod:
-        pass
-    
-    @abstractmethod
-    def decide_train(self, state: State) -> Action:
-        pass
-    
-    @abstractmethod
-    def decide_inference(self, state: State) -> Action:
-        pass
-    
-    @abstractmethod 
-    def save_parameters(self, path: str):
-        pass
-    
-    @abstractmethod
-    def load_parameters(self, path: str):
-        pass
-    
-    def reset(self):
-        self.optimization_method.reset()
-    
-    def improve(self, state: State, action: Action, reward: Reward, next_state: State, next_action: Action | None) -> dict:
-        return self.optimization_method.improve(state, action, reward, next_state, next_action)

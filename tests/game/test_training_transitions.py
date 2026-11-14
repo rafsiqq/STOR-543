@@ -1,19 +1,18 @@
-"""Behavioral regression tests for per-player training transitions.
-
-The recording agent isolates scheduling and terminal credit from model quality,
-gradients, and whether the SARSA bootstrap action is sampled independently.
-"""
-
+# builtin
 from dataclasses import dataclass
-from unittest.mock import Mock
+from types import SimpleNamespace
 
+# external
 import numpy as np
 import pytest
 
+# internal
 from src.game.constants import DRAW_REWARD, LOSS_REWARD, WIN_REWARD
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameEnvironment
-from src.game.train import GameTrainer
+from src.rl.collect import Collector
+from src.rl.experience import Decision
+from src.game.collect import GameTrajectoryAdapter
 
 
 @dataclass
@@ -31,46 +30,37 @@ class RecordingAgent:
         self.moves = iter(moves)
         self.executed = []
         self.updates = []
-        self.player = 1
 
-    def reset(self):
-        pass
-
-    def set_player_index(self, player):
-        self.player = player
-
-    def decide_train(self, state):
-        assert self.player == state.get_player_index(), 'Trainer selected the wrong player'
-        action = GameAction(self.player, next(self.moves))
+    def act(self, state, *, mode="collect"):
+        action = GameAction(state.get_player_index(), next(self.moves))
         self.executed.append((state, action))
-        return action
-
-    def improve(self, state, action, reward, next_state, next_action):
-        self.updates.append(Update(
-            state, action, reward.get_reward_from(state, action), next_state, next_action, self.player,
-        ))
-        return {}
+        return Decision(action)
 
 
 class DrawEnvironment(GameEnvironment):
     def reset(self):
-        # A 3x3 board cannot contain a six-stone line, so filling it is a draw.
         self.current_state = GameState(np.zeros((3, 3)))
-        self.history = [self.current_state]
+        self.truncated = False
         return self.current_state
 
 
 def run_episode(moves, *, draw=False):
-    trainer = GameTrainer.__new__(GameTrainer)
-    trainer._agent = RecordingAgent(moves)
-    trainer._environment = DrawEnvironment() if draw else GameEnvironment()
-    trainer._logger = Mock()
-    trainer.train_episode = 1
-    # Run the actual inherited episode loop and GameTrainer hooks, without
-    # initializing weights, creating output directories, or saving results.
-    trainer.run_train_episode()
-    assert next(trainer._agent.moves, None) is None, 'Game ended before the script finished'
-    return trainer
+    agent = RecordingAgent(moves)
+    environment = DrawEnvironment() if draw else GameEnvironment()
+    collector = Collector(environment, agent)
+    collector.reset()
+    collector.collect_trajectory(lambda steps, state: False)
+    transitions = collector.get_trajectory(GameTrajectoryAdapter())
+    agent.updates = [Update(
+        transition.state,
+        transition.decision.action_taken,
+        transition.reward,
+        transition.next_state,
+        transition.next_decision.action_taken if transition.next_decision else None,
+        transition.player_index,
+    ) for transition in transitions]
+    assert next(agent.moves, None) is None
+    return SimpleNamespace(_agent=agent, _environment=environment)
 
 
 def winning_moves(winner, winning_stone):
@@ -209,17 +199,21 @@ def test_each_players_last_action_receives_terminal_draw(player):
     assert matches[0].player == player
 
 
-@pytest.mark.parametrize('winner', [1, 2])
-def test_episode_logs_rewards_for_both_players(winner):
-    trainer = run_episode(winning_moves(winner, 1))
-    metrics = {call.args[0]: call.args[1] for call in trainer._logger.log_scalar.call_args_list}
-    assert metrics[f'episode_reward/player_{winner}'] == WIN_REWARD
-    assert metrics[f'episode_reward/player_{3 - winner}'] == LOSS_REWARD
-    assert metrics['episode_length'] == len(trainer._agent.executed)
-
-
-def test_draw_logs_zero_reward_for_both_players():
-    trainer = run_episode([(row, col) for row in range(3) for col in range(3)], draw=True)
-    metrics = {call.args[0]: call.args[1] for call in trainer._logger.log_scalar.call_args_list}
-    assert metrics['episode_reward/player_1'] == 0.0
-    assert metrics['episode_reward/player_2'] == 0.0
+def test_collection_cutoff_keeps_pending_player_intervals():
+    collector = Collector(GameEnvironment(), RecordingAgent(winning_moves(1, 1)))
+    collector.reset()
+    adapter = GameTrajectoryAdapter()
+    collector.collect_trajectory(lambda steps, state: steps >= 2)
+    first = collector.get_trajectory(adapter)
+    assert len(first) == 1
+    assert first[0].player_index == 2
+    assert first[0].next_decision is None
+    assert not first[0].terminated and not first[0].truncated
+    collector.collect_trajectory(lambda steps, state: steps >= 2)
+    transitions = collector.get_trajectory(adapter)
+    opening = next(item for item in transitions if item.decision_index == 0)
+    assert opening.environment_steps == 3
+    assert opening.decision_steps == 1
+    assert opening.next_decision.action_taken is collector.trajectory[3].decision.action_taken
+    white = next(item for item in transitions if item.decision_index == 1)
+    assert white.next_decision.action_taken is collector.trajectory[2].decision.action_taken

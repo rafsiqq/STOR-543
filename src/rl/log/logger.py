@@ -16,21 +16,8 @@ import matplotlib.pyplot as plt
 
 
 class Logger:
-	_instance = None
-	_lock = threading.Lock()
-
-	def __new__(cls):
-		with cls._lock:
-			if cls._instance is None:
-				cls._instance = super().__new__(cls)
-		return cls._instance
-
-	@classmethod
-	def get_instance(cls, save_dir: str = "logs"):
-		inst = cls()
-		if not hasattr(inst, "_initialized") or not inst._initialized:
-			inst._init(save_dir=save_dir)
-		return inst
+	def __init__(self, save_dir: str = "logs"):
+		self._init(save_dir)
 
 	def _init(self, save_dir: str = "logs"):
 		self._save_dir = os.path.abspath(save_dir)
@@ -40,7 +27,6 @@ class Logger:
   
 		self._global_step = 0
 		self._data_lock = threading.Lock()
-		self._initialized = True
 
 	def log_scalar(self, name: str, value: float,
 				   *, step: Optional[int] = None,
@@ -132,6 +118,15 @@ class Logger:
 			out_files.append(indiv_path)
 
 		return out_files
+
+	def state_dict(self) -> dict:
+		with self._data_lock:
+			return {"data": {name: list(rows) for name, rows in self._data.items()}, "global_step": self._global_step}
+
+	def load_state_dict(self, state: dict):
+		with self._data_lock:
+			self._data = defaultdict(list, {name: list(rows) for name, rows in state["data"].items()})
+			self._global_step = state["global_step"]
 
 	def clear(self) -> None:
 		with self._data_lock:
