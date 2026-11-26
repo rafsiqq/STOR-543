@@ -11,7 +11,7 @@ from src.rl.elements import Action, State
 @dataclass
 class SearchResult:
     starting_state: State
-    chosen_action: Action
+    best_action: Action
     
 
 class Search(ABC):
