@@ -49,7 +49,12 @@ class GameObservationEncoder:
             if isinstance(player, bool) or not isinstance(player, Integral) or player not in (1, 2):
                 raise ValueError("Player perspective must be 1 or 2")
             board = state.board.reshape(-1)
-            observations.append(np.concatenate((board == player, board == 3 - player)))
+            next_player = 1 if (np.count_nonzero(board) // 2) % 2 else 2
+            next_turn = np.array([
+                not state.is_terminal() and next_player == player,
+                not state.is_terminal() and next_player == 3 - player,
+            ])
+            observations.append(np.concatenate((board == player, board == 3 - player, next_turn)))
 
         if not observations:
             return torch.empty((0, MODEL_IN_DIM), device=device, dtype=dtype)
