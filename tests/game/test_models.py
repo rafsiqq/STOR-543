@@ -23,7 +23,33 @@ def test_encoding_is_player_relative_and_has_no_empty_fraction():
     assert observations.dtype == torch.float32
     assert observations[0, 0] == observations[0, cells + 1] == 1
     assert observations[1, 1] == observations[1, cells] == 1
-    assert observations.sum().item() == 4
+    assert observations[:, :2 * cells].sum().item() == 4
+    assert observations[:, -2:].tolist() == [[1, 0], [0, 1]]
+
+
+@pytest.mark.parametrize("stones, next_player", [(0, 2), (1, 2), (2, 1), (3, 1), (4, 2), (5, 2)])
+def test_encoding_next_turn_flags_follow_two_move_turns(stones, next_player):
+    board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    board.flat[:stones] = [1, 2, 2, 1, 1][:stones]
+    state = GameState(board)
+    encoder = GameObservationEncoder()
+    observations = encoder.encode_batch([state, state], player_indices=[1, 2])
+    assert observations[:, -2:].tolist() == [
+        [next_player == 1, next_player == 2],
+        [next_player == 2, next_player == 1],
+    ]
+    assert torch.equal(encoder.encode(state), observations[state.get_player_index() - 1:state.get_player_index()])
+
+
+def test_encoding_has_no_next_turn_for_terminal_states():
+    state = GameState(np.ones((BOARD_SIZE, BOARD_SIZE)))
+    observations = GameObservationEncoder().encode_batch([state, state], player_indices=[1, 2])
+    assert observations[:, -2:].tolist() == [[0, 0], [0, 0]]
+
+
+def test_encoding_empty_batch_includes_next_turn_dimensions():
+    observations = GameObservationEncoder().encode_batch([])
+    assert observations.shape == (0, 2 * BOARD_SIZE ** 2 + 2)
 
 
 def test_combined_model_heads_keep_batch_dimensions():
