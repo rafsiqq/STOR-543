@@ -169,12 +169,18 @@ def test_duplicate_method_ids_are_skipped_and_reported(configured_routes, capsys
 
 
 def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
-    # Use the user's actual trained checkpoints, independent of the working directory.
     config_dir = PROJECT_ROOT / 'configs' / 'routes'
     configs = [yaml.safe_load(path.read_text()) for path in config_dir.glob('*.yaml')]
-    if any(not (PROJECT_ROOT / config['run_dir'] / 'checkpoint.pt').is_file() for config in configs):
-        pytest.skip('Local training runs are not present')
-    monkeypatch.chdir(tmp_path)
+    assert configs
+    for config in configs:
+        run_dir = tmp_path / config['run_dir']
+        assert run_dir.is_relative_to(tmp_path)
+        trainer = GameTrainer(str(run_dir), config['algorithm'], plot_metrics=False)
+        trainer.save_results()
+    monkeypatch.setattr('src.display.methods.PROJECT_ROOT', tmp_path)
+    working_dir = tmp_path / 'elsewhere'
+    working_dir.mkdir()
+    monkeypatch.chdir(working_dir)
     methods = load_methods(config_dir)
     assert set(methods) == {config['id'] for config in configs}
     for method in methods.values():

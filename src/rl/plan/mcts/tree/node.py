@@ -9,16 +9,15 @@ from src.rl.elements import Action, State
 
 class MonteCarloNode: 
     def __init__(self, state: State, priors: dict[Action, float]):
-        self.id: uuid.UUID = uuid.uuid4()
+        self.id: str = state.get_state_key()
         self.state: State = state
         
         self.action_priors: dict[Action, float] = priors
         self.action_visit_counts: dict[Action, int] = { action: 0 for action in priors.keys()}
         self.action_value_sums: dict[Action, float] = { action: 0.0 for action in priors.keys()}
     
-    
     def get_id(self) -> str:
-        return self.id.hex
+        return self.id
     
     def get_best_action(self) -> Action:
         return max(self.action_visit_counts, key=self.action_visit_counts.get)

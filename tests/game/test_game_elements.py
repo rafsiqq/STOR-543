@@ -82,6 +82,31 @@ def test_state_snapshots_protect_board_and_cached_features():
             feature[0] = 3
 
 
+def test_state_keys_ignore_board_dtype_and_memory_layout():
+    board = np.array([[1, 2], [0, 0]], dtype=np.int8)
+    expected = GameState(board).get_state_key()
+    for dtype in (np.int8, np.int64, np.float32, np.float64):
+        equivalent = np.asfortranarray(board.astype(dtype))
+        assert GameState(equivalent).get_state_key() == expected
+
+
+def test_state_keys_distinguish_positions_and_board_shapes():
+    state = GameState(np.array([[1, 2], [0, 0]]))
+    assert state.get_state_key() != GameState(np.array([[2, 1], [0, 0]])).get_state_key()
+    assert state.get_state_key() != GameState(np.array([[1, 2, 0, 0]])).get_state_key()
+
+
+def test_state_keys_merge_different_placement_orders():
+    simulator = GameSimulator()
+    root = GameState(np.array([[1, 0], [0, 0]]))
+    first = GameAction(2, (0, 1))
+    second = GameAction(2, (1, 0))
+    left = simulator.transition(simulator.transition(root, first).next_state, second).next_state
+    right = simulator.transition(simulator.transition(root, second).next_state, first).next_state
+    assert left.get_state_key() == right.get_state_key()
+    assert left.get_state_key() != root.get_state_key()
+
+
 def test_simulation_branches_leave_live_environment_unchanged():
     environment = GameEnvironment()
     root = environment.reset()
