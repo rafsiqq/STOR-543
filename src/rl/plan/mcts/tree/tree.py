@@ -4,14 +4,15 @@
 
 # internal
 from src.rl.elements import State
+from src.rl.environment import Simulator
 from src.rl.plan.mcts.config import MCTSConfig
-from src.rl.plan.mcts.decision import MCTSDecision
+from src.rl.plan.mcts.result import MCTSResult
 
 
 class MonteCarloTree:
     
-    def __init__(self, config: MCTSConfig, root_state: State):
+    def __init__(self, config: MCTSConfig, simulator: Simulator, root_state: State):
         pass
     
-    def search(self) -> MCTSDecision:
+    def search(self) -> MCTSResult:
         pass

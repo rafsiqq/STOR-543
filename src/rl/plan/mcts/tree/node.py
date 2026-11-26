@@ -6,6 +6,6 @@
 from src.rl.elements import State
 
 
-class SearchNode: 
+class MonteCarloNode: 
     def __init__(self, state: State):
         pass

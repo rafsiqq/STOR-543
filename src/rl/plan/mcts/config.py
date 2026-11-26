@@ -8,5 +8,5 @@ from dataclasses import dataclass
 
 @dataclass
 class MCTSConfig:
-    max_steps: int
+    num_simulations: int
     

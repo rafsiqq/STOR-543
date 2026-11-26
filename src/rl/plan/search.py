@@ -9,13 +9,13 @@ from src.rl.elements import Action, State
 
 
 @dataclass
-class SearchDecision:
+class SearchResult:
     starting_state: State
-    action_scores: dict[Action, float]
+    chosen_action: Action
     
 
 class Search(ABC):
     
     @abstractmethod
-    def search(self, current_state: State) -> SearchDecision:
+    def search(self, current_state: State) -> SearchResult:
         pass
