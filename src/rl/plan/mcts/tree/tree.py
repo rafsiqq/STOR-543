@@ -1,26 +1,23 @@
-# builtin 
-from abc import ABC, abstractmethod
-
-from pydantic import InstanceOf
+# builtin
 
 # external
 
 # internal
-from src.rl.elements import Action, Reward, State
+from src.rl.elements import Action,  State
 from src.rl.environment import Simulator
 from src.rl.plan.mcts.config import MCTSConfig
-from src.rl.plan.mcts.evaluator import MCTSEvaluator
+from src.rl.plan.mcts.adapter import MCTSAdapter
 from src.rl.plan.mcts.result import MCTSResult
 from src.rl.plan.mcts.tree.node import MonteCarloNode
 
 
 class MonteCarloTree:
     
-    def __init__(self, config: MCTSConfig, simulator: Simulator, evaluator: MCTSEvaluator, root_state: State):
+    def __init__(self, config: MCTSConfig, simulator: Simulator, evaluator: MCTSAdapter, root_state: State):
         self.max_simulations: int = config.max_simulations
         self.root_state: State = root_state
         self.simulator: Simulator = simulator
-        self.evaluator: MCTSEvaluator = evaluator
+        self.evaluator: MCTSAdapter = evaluator
         
         evaluation = evaluator.evaluate(root_state)
         
@@ -40,22 +37,26 @@ class MonteCarloTree:
     
     def run_simulation(self):
         path: list[tuple[str, Action]] = []
-        value: Reward | float | None = None
+        value: float | None = None
         state = self.root_state
         node = self.root_node
         
         while True:
-            action = node.decide_PUCT()
+            sign = self.evaluator.get_selection_sign(state)
+            action = node.decide_PUCT(sign)
             path.append((node.get_id(), action))
             step_result = self.simulator.transition(state, action)
             
-            if step_result.terminated or step_result.truncated: 
-                # TODO: convert this to float always (and while we're at it think about search flexibility for multiple actors)
-                value = step_result.reward
+            if step_result.terminated: 
+                value = self.evaluator.process_reward(step_result.reward)
+                break
+            
+            next_state = step_result.next_state
+            
+            if step_result.truncated:
+                value = self.evaluator.evaluate(next_state).value
                 break
              
-            next_state = step_result.next_state
-        
             if next_state.get_state_key() not in self.nodes:
                 evaluation = self.evaluator.evaluate(next_state)
                 new_node = MonteCarloNode(next_state, evaluation.priors)
@@ -68,7 +69,7 @@ class MonteCarloTree:
         
         self.backup_value(path, value)
     
-    def backup_value(self, path: list[tuple[str, Action]], value: Reward | float | None):
+    def backup_value(self, path: list[tuple[str, Action]], value: float | None):
         if value is None:
             print("Tried backing up value of None in MCTS, skipping update...")
             return

@@ -1,6 +1,6 @@
 # builtin
 import math
-import uuid
+from typing import Literal
 
 # external
 
@@ -34,7 +34,7 @@ class MonteCarloNode:
         
         return { action: count / total_visits for (action, count) in self.action_visit_counts.items()}
     
-    def decide_PUCT(self) -> Action:
+    def decide_PUCT(self, sign: Literal[1, -1]) -> Action:
         total_visits: int = sum(self.action_visit_counts.values())
         if total_visits == 0: 
             return max(self.action_priors, key=self.action_priors.get)
@@ -45,12 +45,14 @@ class MonteCarloNode:
         }
 
         puct_scores: dict[Action, float] = {
-            action: value_averages[action] + C_PUCT * self.action_priors[action] * math.sqrt(total_visits) / (1 + visits)
+            action: value_averages[action] + sign * C_PUCT * self.action_priors[action] * math.sqrt(total_visits) / (1 + visits)
             for (action, visits) in self.action_visit_counts.items() 
         }
         
-        return max(puct_scores, key=puct_scores.get)
-    
+        if sign == 1:
+            return max(puct_scores, key=puct_scores.get)
+        return min(puct_scores, key=puct_scores.get)
+        
     def record(self, action: Action, value: float):
         self.action_value_sums[action] += value
         self.action_visit_counts[action] += 1
