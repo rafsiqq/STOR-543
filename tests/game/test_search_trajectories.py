@@ -11,6 +11,7 @@ from src.game.collect import GameCollector, GameSearchTrajectoryAdapter
 from src.game.constants import BOARD_SIZE
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameEnvironment, GameSimulator
+from src.game.learn import GameSearchSampleEncoder
 from src.game.models import build_model
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
@@ -164,6 +165,13 @@ def test_connect6_model_collects_a_complete_self_play_game():
     assert all(parameter.grad is None for parameter in model.parameters())
     for name, tensor in model.state_dict().items():
         assert torch.equal(tensor, weights[name])
+    batch = GameSearchSampleEncoder().encode_batch(samples)
+    prediction = model(batch.observations)
+    assert prediction.policy_logits.shape == batch.policy_targets.shape
+    assert prediction.values.shape == batch.outcomes.shape
+    assert batch.outcomes.tolist() == [sample.outcome for sample in samples]
+    assert torch.allclose(batch.policy_targets.sum(dim=1), torch.ones(len(samples)))
+    assert torch.count_nonzero(batch.policy_targets[~batch.legal_masks]).item() == 0
 
 
 @pytest.mark.parametrize('failure', ['illegal', 'negative', 'nan', 'unnormalized', 'wrong_state'])
