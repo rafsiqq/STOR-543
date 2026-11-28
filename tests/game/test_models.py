@@ -9,7 +9,7 @@ import torch
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
 from src.game.elements import GameState
-from src.game.models import GameLinearModel, GameObservationEncoder
+from src.game.models import GameConvQModel, GameLinearModel, GameObservationEncoder, model_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 
 
@@ -57,6 +57,50 @@ def test_combined_model_heads_keep_batch_dimensions():
     prediction = model(torch.zeros(3, MODEL_IN_DIM))
     assert prediction.policy_logits.shape == prediction.action_values.shape == (3, BOARD_SIZE ** 2)
     assert prediction.values.shape == (3,)
+
+
+def test_dqn_convolutional_model_preserves_row_major_action_indices():
+    model = GameConvQModel()
+    convolutions = [layer for layer in model.trunk if isinstance(layer, torch.nn.Conv2d)]
+    with torch.no_grad():
+        for layer in convolutions:
+            layer.weight.zero_()
+            layer.bias.zero_()
+            layer.weight[0, 0, 1, 1] = 1
+        model.output.weight.zero_()
+        model.output.bias.zero_()
+        model.output.weight[0, 0, 0, 0] = 1
+    observation = torch.zeros(1, MODEL_IN_DIM)
+    row, col = 4, 7
+    observation[0, row * BOARD_SIZE + col] = 1
+    prediction = model(observation)
+    assert prediction.action_values.shape == (1, BOARD_SIZE ** 2)
+    assert prediction.action_values[0].argmax().item() == row * BOARD_SIZE + col
+    assert prediction.action_values[0, row * BOARD_SIZE + col].item() == 1
+
+
+def test_dqn_model_spec_is_distinct_and_existing_specs_stay_linear():
+    assert model_spec("dqn") == {
+        "architecture": "conv_q",
+        "board_size": BOARD_SIZE,
+        "observation": "own_opponent_v1",
+        "heads": ["action_value"],
+        "channels": 32,
+        "layers": 4,
+    }
+    expected_heads = {
+        "actor_critic": ["policy", "value"],
+        "sarsa": ["action_value"],
+        "td_lambda": ["value"],
+        "sarsa_lambda": ["action_value"],
+    }
+    for algorithm, heads in expected_heads.items():
+        assert model_spec(algorithm) == {
+            "architecture": "linear",
+            "board_size": BOARD_SIZE,
+            "observation": "own_opponent_v1",
+            "heads": heads,
+        }
 
 
 def test_agent_masks_illegal_actions_and_restores_module_mode():

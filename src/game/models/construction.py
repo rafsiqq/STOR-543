@@ -4,12 +4,24 @@
 
 # internal
 from src.game.constants import BOARD_SIZE
+from src.game.models.conv import GameConvQModel
 from src.game.models.linear import GameLinearModel
 
 
 def model_spec(algorithm: str) -> dict:
+    if algorithm == "dqn":
+        return {
+            "architecture": "conv_q",
+            "board_size": BOARD_SIZE,
+            "observation": "own_opponent_v1",
+            "heads": ["action_value"],
+            "channels": 32,
+            "layers": 4,
+        }
     if algorithm not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda"):
-        raise ValueError("algorithm must be 'actor_critic', 'sarsa', 'td_lambda', or 'sarsa_lambda'")
+        raise ValueError(
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', or 'dqn'"
+        )
     heads = {
         "actor_critic": ["policy", "value"],
         "sarsa": ["action_value"],
@@ -24,8 +36,12 @@ def model_spec(algorithm: str) -> dict:
     }
 
 
-def build_model(algorithm: str, *, device: str = "cpu") -> GameLinearModel:
+def build_model(
+    algorithm: str, *, device: str = "cpu"
+) -> GameLinearModel | GameConvQModel:
     model_spec(algorithm)
+    if algorithm == "dqn":
+        return GameConvQModel(device=device)
     return GameLinearModel(
         policy=algorithm == "actor_critic",
         value=algorithm in ("actor_critic", "td_lambda"),

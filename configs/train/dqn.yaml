@@ -1,0 +1,20 @@
+save_path: runs/dqn
+num_episodes: 5000
+algorithm: dqn
+device: cpu
+seed: 1
+resume: false
+checkpoint_interval: 100
+strategy_kwargs:
+  epsilon: 1.0
+epsilon_min: 0.05
+epsilon_decay: 0.998
+learner_kwargs:
+  discount: 0.99
+  learning_rate: 0.001
+  batch_size: 32
+  buffer_capacity: 50000
+  warmup_transitions: 2000
+  update_every: 4
+  target_update_interval: 500
+  max_grad_norm: 10.0
