@@ -8,8 +8,11 @@ import torch
 
 # internal
 from src.game.collect import GameCollector, GameSearchTrajectoryAdapter
+from src.game.constants import BOARD_SIZE
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameEnvironment, GameSimulator
+from src.game.models import build_model
+from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.plan import Search
 from src.rl.plan.mcts import LeafEvaluation, MCTSAdapter, MCTSConfig, MCTSResult, MonteCarloTreeSearch
@@ -117,6 +120,50 @@ def test_actual_mcts_and_sampling_collect_a_complete_draw():
         assert sample.outcome == 0.0
         assert sum(sample.policy_target.values()) == pytest.approx(1.0)
         assert set(sample.policy_target) == set(sample.state.get_valid_actions())
+
+
+def test_connect6_model_collects_a_complete_self_play_game():
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(543)
+        model = build_model('actor_critic')
+    weights = {name: tensor.clone() for name, tensor in model.state_dict().items()}
+    adapter = Connect6MCTSAdapter(reference_player=1, evaluator_model=model)
+    simulations = 4
+    search = MonteCarloTreeSearch(MCTSConfig(simulations), GameSimulator(), adapter)
+    agent = SearchAgent(search, generator=torch.Generator().manual_seed(543))
+    collector = GameCollector(agent)
+    initial = collector.reset()
+
+    records = collector.collect_trajectory(lambda steps, state: False)
+    samples = collector.get_trajectory(GameSearchTrajectoryAdapter())
+
+    final = collector.environment.current_state
+    assert final.is_terminal()
+    assert records[-1].result.terminated
+    assert not records[-1].result.truncated
+    assert 1 <= len(samples) == len(records) <= BOARD_SIZE ** 2
+    assert {sample.player_index for sample in samples} == {1, 2}
+    assert np.count_nonzero(initial.board) == 0
+    winner = final.get_win_index()
+    for index, (record, sample) in enumerate(zip(records, samples)):
+        action = record.decision.action_taken
+        result = record.decision.search_result
+        assert action in record.state.get_valid_actions()
+        assert result.action_visit_counts[action] > 0
+        assert sum(result.action_visit_counts.values()) == simulations
+        assert sample.decision_index == index
+        assert sample.state is record.state
+        assert sample.player_index == action.player_index
+        assert sample.policy_target == result.action_probabilities
+        assert set(sample.policy_target) == set(record.state.get_valid_actions())
+        assert sum(sample.policy_target.values()) == pytest.approx(1.0)
+        assert all(np.isfinite(value) and value >= 0 for value in sample.policy_target.values())
+        expected = 0.0 if winner is None else (1.0 if sample.player_index == winner else -1.0)
+        assert sample.outcome == expected
+    assert model.training
+    assert all(parameter.grad is None for parameter in model.parameters())
+    for name, tensor in model.state_dict().items():
+        assert torch.equal(tensor, weights[name])
 
 
 @pytest.mark.parametrize('failure', ['illegal', 'negative', 'nan', 'unnormalized', 'wrong_state'])
