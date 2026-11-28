@@ -12,6 +12,8 @@ from src.game.constants import BOARD_SIZE, MODEL_IN_DIM, POLICY_OUT_DIM
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameSimulator
 from src.game.learn import GameSearchSampleEncoder
+from src.game.models import build_model
+from src.rl.learn import SearchBatchLearner
 
 
 def make_samples():
@@ -106,3 +108,20 @@ def test_invalid_samples_are_rejected(failure):
 def test_integer_observation_dtype_is_rejected():
     with pytest.raises(ValueError, match='floating-point'):
         GameSearchSampleEncoder().encode_batch(make_samples(), dtype=torch.int64)
+
+
+def test_encoded_connect6_samples_update_both_model_heads():
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(543)
+        model = build_model('actor_critic')
+    batch = GameSearchSampleEncoder().encode_batch(make_samples())
+    before = {name: tensor.clone() for name, tensor in model.state_dict().items()}
+    targets = batch.policy_targets.clone()
+    learner = SearchBatchLearner(model)
+    metrics = learner.update(batch)
+    assert metrics['updated'] == 1.0
+    assert metrics['batch_size'] == 4.0
+    assert all(np.isfinite(value) for value in metrics.values())
+    for name, tensor in model.state_dict().items():
+        assert not torch.equal(tensor, before[name])
+    torch.testing.assert_close(batch.policy_targets, targets, rtol=0, atol=0)
