@@ -32,6 +32,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         environment_kwargs: dict | None = None,
         opponent_kwargs: dict | None = None,
         shaping_kwargs: dict | None = None,
+        initial_model: str | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
@@ -51,6 +52,12 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if seed is not None:
             torch.manual_seed(seed)
         model = build_model(algorithm, device=device, **(model_kwargs or {}))
+        self.initial_model = initial_model
+        if initial_model is not None and not resume:
+            pretrained = torch.load(initial_model, map_location=device, weights_only=True)
+            if pretrained["model_spec"] != self.model_spec:
+                raise ValueError("initial_model does not match the configured model")
+            model.load_state_dict(pretrained["model"], strict=True)
         strategy_type = {
             "sarsa": EpsilonGreedy,
             "sarsa_lambda": EpsilonGreedy,
@@ -155,7 +162,9 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "epsilon_decay": self.epsilon_decay,
         } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {}) | (
             {"opponent": self.opponent_kwargs} if self.opponent_kwargs else {}
-        ) | ({"shaping": self.shaping_kwargs} if self.shaping_kwargs else {})
+        ) | ({"shaping": self.shaping_kwargs} if self.shaping_kwargs else {}) | (
+            {"initial_model": self.initial_model} if self.initial_model else {}
+        )
 
     def _strategy_state(self) -> dict:
         agent = self.collector.agent

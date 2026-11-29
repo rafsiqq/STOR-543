@@ -374,6 +374,29 @@ the average, a sustained lead raises the share faster the larger it is, and the
 share never falls. `opponent_move_share` and `smoothed_result_vs_opponent` are
 logged and saved in checkpoints.
 
+### Pretraining on the tactical player
+
+Self-play from random weights tends to settle on racing for six and never
+learns to block. Pretraining gives a policy-and-value model the tactical
+player's habits before reinforcement learning starts:
+
+```bash
+uv run python -m scripts.pretrain configs/pretrain/ppo_resnet.yaml
+```
+
+It plays tactical-against-tactical games in which each stone is replaced by a
+random one with a per-game probability drawn from 0 to `max_noise`, labels every
+position with the tactical player's best intersections, and fits the policy head
+to those labels and the value head to the game result. It prints held-out
+accuracy per epoch and writes the weights to `save_path`. Start any online
+training run from them with:
+
+```yaml
+initial_model: runs/pretrained/ppo_resnet.pt
+```
+
+`model_kwargs` must match the pretrained model.
+
 ### Reward shaping
 
 Wins and losses arrive only at the end of a game, so early training has little
