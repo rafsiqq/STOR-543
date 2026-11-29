@@ -106,11 +106,6 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if isinstance(strategy, EpsilonGreedy):
             strategy.epsilon = max(self.epsilon_min, strategy.epsilon * self.epsilon_decay)
             self.logger.log_scalar("epsilon", strategy.epsilon, episode=self.completed_episodes)
-        if isinstance(self.learner, ProximalPolicyOptimization):
-            metrics = self.learner.finish_episode()
-            if metrics is not None:
-                self.learner_updates += int(metrics.pop("gradient_steps"))
-                self.logger.log_dict(metrics, episode=self.completed_episodes)
 
     def _checkpoint_metadata(self) -> dict:
         return {

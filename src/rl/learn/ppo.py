@@ -130,7 +130,7 @@ class ProximalPolicyOptimization(Learner):
                     estimate.returns[batch],
                 )
                 gradient_steps += 1
-        return {**metrics, "gradient_steps": float(gradient_steps), "rollout_size": float(len(transitions))}
+        return {**metrics, "updated": float(gradient_steps), "rollout_size": float(len(transitions))}
 
     def policy_loss(self, log_probabilities: Tensor, old_log_probabilities: Tensor, advantages: Tensor) -> Tensor:
         ratio = (log_probabilities - old_log_probabilities).exp()
