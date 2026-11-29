@@ -19,7 +19,7 @@ class GameModel(nn.Module):
         super().__init__()
         self._spec = validate_spec(spec)
         self.models = nn.ModuleDict({
-            role: MODEL_TYPES[role](spec["family"], spec["backbone"], device=device, dtype=dtype)
+            role: MODEL_TYPES[role](self._spec["family"], self._spec["backbone"], device=device, dtype=dtype)
             for role in self._spec["roles"]
         })
 

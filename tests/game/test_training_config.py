@@ -46,6 +46,8 @@ def test_example_configs_construct_expected_components(tmp_path, filename, learn
 ])
 def test_invalid_config_rejected(tmp_path, config):
     path = tmp_path / "invalid.yaml"
+    if "algorithm: sarsa" in config:
+        config += "\nmodel: feedforward\n"
     path.write_text(config)
     with pytest.raises(ValueError):
         load_config(path)

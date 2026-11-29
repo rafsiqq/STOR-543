@@ -25,7 +25,10 @@ class RoleModel(nn.Module):
         else:
             output_dim = 1 if self.role == "value" else POLICY_OUT_DIM
             projection = nn.Linear(self.backbone.output_dim, output_dim, **options)
-            self.head = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(start_dim=1), projection) if family == "cnn" else projection
+            self.head = (
+                nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(start_dim=1), projection)
+                if family == "cnn" else projection
+            )
 
     def forward(self, observations: Tensor) -> Tensor:
         output = self.head(self.backbone(observations))

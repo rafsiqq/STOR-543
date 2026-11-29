@@ -101,9 +101,9 @@ board_sizes: [13]
 `algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
-route-config filenames and skipped; the remaining routes stay available. Old NumPy
-checkpoints are incompatible with the new observation and Q-head architecture;
-start fresh Torch runs. Existing NumPy run directories are left intact.
+route-config filenames and skipped; the remaining routes stay available. Checkpoints
+from the earlier linear and DQN-specific CNN models are incompatible with the
+unified model specification; start fresh runs. Existing run directories are left intact.
 
 Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` are
 reserved. Trained models require the configured `BOARD_SIZE` (currently 13),
@@ -150,6 +150,7 @@ stores replay in checkpoints for resume continuity.
 save_path: runs/torch_sarsa
 num_episodes: 1000
 algorithm: sarsa
+model: feedforward
 device: cpu
 seed: 543
 resume: false
@@ -170,12 +171,32 @@ options fail explicitly. SARSA epsilon decays once per completed episode under
 the trainer's schedule. Discounting advances once per player decision, including
 each placement within a two-stone turn.
 
+Every training config requires `model: cnn` or `model: feedforward`, independently
+of the algorithm. Architecture settings live only in `configs/models/cnn.yaml`
+and `configs/models/feedforward.yaml`. The CNN uses same-size convolution layers;
+the feedforward network uses dense hidden layers. Both support `relu`, `tanh`,
+and `gelu` activations. DQN defaults to CNN in its example config; other examples
+select feedforward. Changing only `model` switches the backbone family.
+
+Models have three roles: `value`, `action_value`, and `policy`. TD(lambda) requires
+value; SARSA, SARSA(lambda), and DQN require action-value; actor-critic and AlphaZero
+require policy and value. Each role owns an independent backbone and output head.
+Actor and critic use the same architecture settings with separate weights. A single
+optimizer can update both roles from their combined loss without sharing parameters.
+
+Checkpoints store a versioned, fully resolved model specification. Evaluation and
+browser routes reconstruct the saved architecture without reading the current
+model YAML. Resume requires the requested configuration to match the saved one,
+so changing a central model config requires a new training run. Legacy model
+specifications are explicitly rejected.
+
 The observation encoder's two `next_turn` flags currently use
 `(stones // 2) % 2`, while the game turn rule is `((stones - 1) // 2) % 2`.
 Consequently, the flags are inverted when the stone count is even. This behavior
 is intentionally preserved so existing checkpoints keep their meaning. Any
 future correction must use a new observation-spec name rather than silently
-changing `own_opponent_v1`.
+changing `own_opponent_next_turn_v1`, the explicit encoding name in unified specs.
+The network refactor preserves the existing encoding behavior.
 
 The online trainer collects one stone at a time, adapts per-player transitions,
 encodes them, and updates the learner. SARSA waits for the actual next action;
@@ -205,8 +226,9 @@ uv run python -m scripts.train configs/train/alphazero.yaml
 `games_per_round` complete self-play games with unchanged network weights, stores
 the root search policies and player-relative outcomes in replay, then performs
 `updates_per_round` minibatch updates. Both players share the same policy/value
-model. This initial implementation uses the existing linear architecture;
-the configuration name selects the training workflow, not a larger network.
+model container, whose policy and value roles have independent weights.
+`model: cnn` or `model: feedforward` selects the same central architecture
+definitions used by every other method.
 
 `search_kwargs.max_simulations` controls search cost per placement.
 `replay_kwargs.capacity` limits stored positions, and `replay_kwargs.min_size`

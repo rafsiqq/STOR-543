@@ -69,7 +69,7 @@ def test_replayed_game_samples_feed_the_batch_learner_repeatedly():
     replay.extend(sample(index) for index in range(4))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(543)
-        model = build_model('actor_critic')
+        model = build_model('alphazero', 'feedforward')
     learner = SearchBatchLearner(model)
     encoder = GameSearchSampleEncoder()
     for _ in range(2):

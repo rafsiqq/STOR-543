@@ -126,7 +126,7 @@ def test_actual_mcts_and_sampling_collect_a_complete_draw():
 def test_connect6_model_collects_a_complete_self_play_game():
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(543)
-        model = build_model('actor_critic')
+        model = build_model('alphazero', 'feedforward')
     weights = {name: tensor.clone() for name, tensor in model.state_dict().items()}
     adapter = Connect6MCTSAdapter(reference_player=1, evaluator_model=model)
     simulations = 4

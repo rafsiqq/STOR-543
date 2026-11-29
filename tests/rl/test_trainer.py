@@ -41,6 +41,12 @@ def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm,
     assert sorted(sample.decision_index for sample in updates) == list(range(len(MOVES)))
     assert metrics == {"episode_reward/player_1": 1.0, "episode_reward/player_2": -1.0, "episode_length": 12}
     assert any(not torch.equal(value, before[name]) for name, value in trainer.learner.model.state_dict().items())
+    if algorithm == "actor_critic":
+        for role in ("policy", "value"):
+            assert any(
+                not torch.equal(value, before[f"models.{role}.{name}"])
+                for name, value in trainer.learner.model.models[role].state_dict().items()
+            )
     terminal = [sample for sample in updates if sample.terminated]
     assert {sample.trajectory_id[1]: sample.reward for sample in terminal} == {1: 1.0, 2: -1.0}
     trainer.run_train_episode()
