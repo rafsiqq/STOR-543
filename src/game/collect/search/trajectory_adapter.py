@@ -4,7 +4,7 @@ from math import isclose, isfinite
 # external
 
 # internal
-from src.game.collect.search_sample import GameSearchSample
+from src.game.collect.search.sample import GameSearchSample
 from src.game.elements import GameAction, GameReward, GameState
 from src.rl.collect import TrajectoryAdapter
 from src.rl.experience import StepRecord

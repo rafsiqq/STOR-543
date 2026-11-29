@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 # internal
-from src.game.collect.search_sample import GameSearchSample
+from src.game.collect.search.sample import GameSearchSample
 from src.game.elements import GameAction, GameState
 from src.rl.experience import SampleReplayBuffer
 
