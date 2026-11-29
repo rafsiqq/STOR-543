@@ -282,6 +282,25 @@ Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
 trajectories against analytical lambda-return credit, interleave player updates,
 and check resets, collection cutoffs, duplicates, and checkpoint continuation.
 
+### Random opening positions
+
+Self-play from an empty board can settle into one memorized line of play. Add
+`environment_kwargs` to an online training config to start each game from a
+random position instead:
+
+```yaml
+environment_kwargs:
+  random_opening_stones: 8
+```
+
+Each episode places a uniformly random number of stones, from zero up to the
+limit, on random legal intersections in normal turn order before the agent's
+first decision. The limit must be below 11, so no opening can finish a game.
+Opening stones are not agent decisions: they are not recorded, not learned
+from, and not counted in `episode_length`. They draw from the trainer's seeded
+generator, so resuming continues exactly. Without the option, games start empty
+and existing checkpoints are unaffected.
+
 ### Model architectures
 
 Every algorithm can train on any compatible network. Add `model_kwargs` to a

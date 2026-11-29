@@ -7,6 +7,7 @@ import torch
 # internal
 from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
+from src.game.environment import GameEnvironment
 from src.game.learn import GameTransitionEncoder
 from src.game.models import build_model, model_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
@@ -28,6 +29,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         learner_kwargs: dict | None = None,
         strategy_kwargs: dict | None = None,
         model_kwargs: dict | None = None,
+        environment_kwargs: dict | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
@@ -83,9 +85,11 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         self.algorithm = algorithm
         self.epsilon_min = epsilon_min
         self.epsilon_decay = epsilon_decay
+        self.environment_kwargs = dict(environment_kwargs or {})
+        environment = GameEnvironment(**self.environment_kwargs, generator=generator)
         super().__init__(
             save_path,
-            collector=GameCollector(agent),
+            collector=GameCollector(agent, environment),
             adapter=GameTrajectoryAdapter(),
             encode_transition=GameTransitionEncoder().encode,
             learner=learner,
@@ -114,7 +118,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "model_spec": self.model_spec,
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
-        }
+        } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {})
 
     def _strategy_state(self) -> dict:
         strategy = self.collector.agent.strategy
