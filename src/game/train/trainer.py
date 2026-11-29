@@ -9,6 +9,7 @@ from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.learn import GameTransitionEncoder
 from src.game.models import build_from_spec, model_spec
+from src.game.models.specification import validate_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
@@ -115,6 +116,10 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
     def _strategy_state(self) -> dict:
         strategy = self.collector.agent.strategy
         return {"epsilon": strategy.epsilon} if isinstance(strategy, EpsilonGreedy) else {}
+
+    def _restore_metadata(self, metadata: dict):
+        validate_spec(metadata.get("model_spec"), algorithm=self.algorithm)
+        super()._restore_metadata(metadata)
 
     def _restore_strategy_state(self, state: dict):
         strategy = self.collector.agent.strategy

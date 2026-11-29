@@ -23,9 +23,10 @@ def scripted(monkeypatch):
     monkeypatch.setattr(GameAgent, "act", act)
 
 
+@pytest.mark.parametrize("family", ["cnn", "feedforward"])
 @pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda", "sarsa_lambda"])
-def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm):
-    trainer = GameTrainer(str(tmp_path / algorithm), algorithm, model="feedforward", seed=4, plot_metrics=False)
+def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm, family):
+    trainer = GameTrainer(str(tmp_path / algorithm), algorithm, model=family, seed=4, plot_metrics=False)
     before = deepcopy(trainer.learner.model.state_dict())
     updates = []
     original = trainer.learner.update
@@ -115,7 +116,8 @@ def test_dqn_replay_stores_each_transition_once_and_persists_across_episodes(tmp
     assert trainer.learner._stored == 24
 
 
-def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted):
+@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, family):
     output = str(tmp_path / "dqn-resume")
     options = {
         "seed": 7,
@@ -129,12 +131,12 @@ def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted
             "target_update_interval": 3,
         },
     }
-    control = GameTrainer(output, "dqn", model="feedforward", **options)
+    control = GameTrainer(output, "dqn", model=family, **options)
     control.run_train_episode()
     control.save_results()
     control.run_train_episode()
 
-    resumed = GameTrainer(output, "dqn", model="feedforward", **{**options, "seed": 99, "resume": True})
+    resumed = GameTrainer(output, "dqn", model=family, **{**options, "seed": 99, "resume": True})
     resumed.run_train_episode()
     assert resumed.learner_updates == control.learner_updates
     assert resumed.learner._stored == control.learner._stored
