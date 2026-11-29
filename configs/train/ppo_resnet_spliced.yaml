@@ -1,4 +1,4 @@
-save_path: runs/ppo_resnet_spliced
+save_path: runs/ppo_resnet_spliced_smooth
 num_episodes: 6000
 algorithm: ppo
 device: cpu
@@ -16,8 +16,8 @@ opponent_kwargs:
   rate: 0.5
   move_share: 0.1
   max_move_share: 1.0
-  share_step: 0.1
-  share_window: 100
+  share_gain: 0.01
+  share_smoothing: 0.02
   share_target: -0.2
 learner_kwargs:
   discount: 0.99

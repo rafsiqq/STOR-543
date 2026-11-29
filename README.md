@@ -355,15 +355,18 @@ opponent_kwargs:
   rate: 0.5
   move_share: 0.1
   max_move_share: 1.0
-  share_step: 0.1
-  share_window: 100
+  share_gain: 0.01
+  share_smoothing: 0.02
   share_target: -0.2
 ```
 
-After every `share_window` opponent episodes, `move_share` rises by
-`share_step` if the mean `result_vs_opponent` over that window is above
-`share_target`. The current value is logged as `opponent_move_share` and saved
-in checkpoints.
+The trainer keeps an exponential moving average of `result_vs_opponent`,
+starting at -1 and moving `share_smoothing` of the way to each new result. After
+every opponent episode, `move_share` rises by `share_gain` times the amount by
+which that average exceeds `share_target`. A short lucky streak barely moves
+the average, a sustained lead raises the share faster the larger it is, and the
+share never falls. `opponent_move_share` and `smoothed_result_vs_opponent` are
+logged and saved in checkpoints.
 
 ### Reward shaping
 

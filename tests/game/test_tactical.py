@@ -240,26 +240,34 @@ def test_move_share_splices_tactical_and_self_policy_stones_into_the_opposing_se
     assert 0.3 < block_rate(0.5) < 0.7
 
 
-def test_move_share_rises_only_after_a_window_of_good_results():
-    agent = mixed(rate=1.0, move_share=0.1, share_step=0.1, share_window=4, share_target=0.0, max_move_share=0.3)
-    for result in (1, -1, -1, 1):
+def test_move_share_follows_the_smoothed_result_and_ignores_lucky_streaks():
+    options = {"rate": 1.0, "move_share": 0.1, "share_gain": 0.05, "share_smoothing": 0.1, "max_move_share": 0.6}
+    agent = mixed(**options)
+    for result in (1, 1, 1, -1, -1, -1, -1, -1):
         agent.record_result(result)
-    assert agent.move_share == pytest.approx(0.1)
-    for result in (1, 1, -1, 1):
-        agent.record_result(result)
-    assert agent.move_share == pytest.approx(0.2)
-    for _ in range(12):
+    assert agent.move_share == 0.1 and agent.smoothed_result < 0
+    for _ in range(10):
         agent.record_result(1)
-    assert agent.move_share == pytest.approx(0.3)
-    restored = mixed(rate=1.0, move_share=0.1, share_step=0.1, share_window=4, max_move_share=0.3)
-    agent.record_result(1)
+    slow = agent.move_share
+    assert 0.1 < slow < 0.2
+    for _ in range(10):
+        agent.record_result(1)
+    assert agent.move_share - slow > slow - 0.1
+    held = agent.move_share
+    for _ in range(40):
+        agent.record_result(-1)
+    assert agent.move_share >= held
+    for _ in range(400):
+        agent.record_result(1)
+    assert agent.move_share == pytest.approx(0.6)
+    restored = mixed(**options)
     restored.load_state_dict(agent.state_dict())
-    assert restored.move_share == agent.move_share and restored.results == [1]
+    assert restored.state_dict() == agent.state_dict()
 
 
 @pytest.mark.parametrize("options", [
-    {"move_share": 1.5}, {"move_share": 0.5, "max_move_share": 0.2}, {"share_step": -0.1},
-    {"share_window": 0}, {"share_target": 2.0}, {"max_move_share": 0.0, "move_share": 0.0},
+    {"move_share": 1.5}, {"move_share": 0.5, "max_move_share": 0.2}, {"share_gain": -0.1},
+    {"share_smoothing": 0.0}, {"share_target": 2.0}, {"max_move_share": 0.0, "move_share": 0.0},
 ])
 def test_invalid_mixing_options_rejected(options):
     with pytest.raises(ValueError):
@@ -271,15 +279,16 @@ def test_curriculum_trains_logs_and_resumes_exactly(tmp_path):
     options = {
         "seed": 5, "plot_metrics": False,
         "opponent_kwargs": {
-            "type": "tactical", "rate": 1.0, "move_share": 0.0, "share_step": 0.25,
-            "share_window": 1, "share_target": -1.5 + 0.5,
+            "type": "tactical", "rate": 1.0, "move_share": 0.0, "share_gain": 0.25,
+            "share_smoothing": 0.5, "share_target": -1.0,
         },
     }
     control = GameTrainer(output, "actor_critic", **options)
     for _ in range(3):
         control.run_train_episode()
     shares = [entry[-1] for entry in control.logger.state_dict()["data"]["opponent_move_share"]]
-    assert shares[0] == 0.0 and len(shares) == 3
+    assert len(shares) == 3 and shares == sorted(shares)
+    assert len(control.logger.state_dict()["data"]["smoothed_result_vs_opponent"]) == 3
     control.save_results()
     control.run_train_episode()
     resumed = GameTrainer(output, "actor_critic", **{**options, "seed": 99, "resume": True})
