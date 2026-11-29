@@ -5,7 +5,7 @@ import torch
 from torch import Tensor, nn
 
 # internal
-from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
+from src.game.models.planes import PLANES, board_planes
 from src.rl.models import Prediction
 
 
@@ -19,7 +19,7 @@ class GameConvQModel(nn.Module):
         super().__init__()
         if not dtype.is_floating_point:
             raise ValueError("Model parameters require a floating-point dtype")
-        channels = [4, 32, 32, 32, 32]
+        channels = [PLANES, 32, 32, 32, 32]
         layers = []
         for input_channels, output_channels in zip(channels, channels[1:]):
             layers.extend((
@@ -35,15 +35,5 @@ class GameConvQModel(nn.Module):
         )
 
     def forward(self, observations: Tensor) -> Prediction:
-        if observations.ndim != 2 or observations.shape[1] != MODEL_IN_DIM:
-            raise ValueError(f"Expected observations shaped [batch, {MODEL_IN_DIM}]")
-        batch_size = observations.shape[0]
-        board_features = observations[:, :2 * BOARD_SIZE * BOARD_SIZE].reshape(
-            batch_size, 2, BOARD_SIZE, BOARD_SIZE
-        )
-        turn_flags = observations[:, 2 * BOARD_SIZE * BOARD_SIZE:].reshape(
-            batch_size, 2, 1, 1
-        ).expand(-1, -1, BOARD_SIZE, BOARD_SIZE)
-        features = torch.cat((board_features, turn_flags), dim=1)
-        values = self.output(self.trunk(features)).reshape(batch_size, -1)
+        values = self.output(self.trunk(board_planes(observations))).flatten(1)
         return Prediction(action_values=values)

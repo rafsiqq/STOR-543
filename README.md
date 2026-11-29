@@ -281,6 +281,43 @@ Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
 trajectories against analytical lambda-return credit, interleave player updates,
 and check resets, collection cutoffs, duplicates, and checkpoint continuation.
 
+### Model architectures
+
+Every algorithm can train on any compatible network. Add `model_kwargs` to a
+training config to choose one:
+
+```yaml
+model_kwargs:
+  architecture: resnet
+  channels: 32
+  blocks: 2
+```
+
+| Architecture | Heads | Options |
+| --- | --- | --- |
+| `linear` | policy, value, action value | none |
+| `conv_q` | action value only | none |
+| `resnet` | policy, value, action value | `channels` (default 32), `blocks` (default 2) |
+
+Without `model_kwargs`, DQN uses `conv_q` and every other algorithm uses `linear`,
+so existing configs and checkpoints are unchanged. The algorithm still decides
+which heads the network has. `configs/train/actor_critic_resnet.yaml` is an example;
+AlphaZero configs accept the same key.
+
+The residual network reads the usual flat observation and reshapes it into four
+board planes: own stones, opponent stones, and the two next-turn flags. A 3x3
+convolution stem feeds `blocks` residual blocks. Policy and action-value heads
+are 1x1 convolutions with one output per intersection in row-major order; the
+value head ends in `tanh`. Normalization is per sample (group norm), so
+single-transition online updates and batched updates behave the same.
+
+Checkpoints record the architecture and its sizes. Web routes and
+`scripts/evaluate.py` rebuild the network from the checkpoint, so route configs
+need no architecture setting. Resuming requires the same `model_kwargs`.
+
+To add an architecture, write the module under `src/game/models/` and register
+its name and options in `src/game/models/construction.py`.
+
 ### Extending the framework
 
 The online trainers and eligibility-trace lifecycle tests form the baseline for new work.

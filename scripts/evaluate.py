@@ -8,7 +8,7 @@ import torch
 # internal
 from src.game.agent import GameAgent
 from src.game.environment import GameEnvironment
-from src.game.models import GameLinearModel, build_model, model_spec
+from src.game.models import GameLinearModel, build_model, model_spec, spec_options
 from src.rl.agent.selection import EpsilonGreedy, UniformRandom
 from src.rl.train.checkpoint import load_checkpoint
 
@@ -19,12 +19,13 @@ def evaluate(checkpoint_path: str | Path, *, games: int = 20, seed: int = 543) -
     if type(seed) is not int:
         raise ValueError("seed must be an integer")
     checkpoint = load_checkpoint(checkpoint_path)
+    model_options = spec_options(checkpoint["metadata"]["model_spec"])
     if (
         checkpoint["metadata"]["algorithm"] != "dqn"
-        or checkpoint["metadata"]["model_spec"] != model_spec("dqn")
+        or checkpoint["metadata"]["model_spec"] != model_spec("dqn", **model_options)
     ):
         raise ValueError("Checkpoint is not a compatible DQN model")
-    model = build_model("dqn")
+    model = build_model("dqn", **model_options)
     model.load_state_dict(checkpoint["learner"]["model"], strict=True)
     model.eval()
     greedy = GameAgent(

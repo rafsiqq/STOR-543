@@ -1,0 +1,14 @@
+save_path: runs/actor_critic_resnet
+num_episodes: 1000
+algorithm: actor_critic
+device: cpu
+seed: 118
+resume: false
+model_kwargs:
+  architecture: resnet
+  channels: 32
+  blocks: 2
+learner_kwargs:
+  discount: 0.99
+  learning_rate: 0.001
+  max_grad_norm: 1.0

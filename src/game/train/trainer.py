@@ -25,13 +25,14 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         seed: int | None = None,
         learner_kwargs: dict | None = None,
         strategy_kwargs: dict | None = None,
+        model_kwargs: dict | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
         checkpoint_interval: int = 100,
         plot_metrics: bool = True,
     ):
-        model_spec(algorithm)
+        self.model_spec = model_spec(algorithm, **(model_kwargs or {}))
         if not 0 <= epsilon_min <= 1 or not 0 < epsilon_decay <= 1:
             raise ValueError("Invalid epsilon schedule")
         if seed is not None and type(seed) is not int:
@@ -43,7 +44,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             raise ValueError("Legacy NumPy run; choose a new save_path for Torch training")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model(algorithm, device=device)
+        model = build_model(algorithm, device=device, **(model_kwargs or {}))
         strategy_type = {
             "sarsa": EpsilonGreedy,
             "sarsa_lambda": EpsilonGreedy,
@@ -106,7 +107,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
     def _checkpoint_metadata(self) -> dict:
         return {
             "algorithm": self.algorithm,
-            "model_spec": model_spec(self.algorithm),
+            "model_spec": self.model_spec,
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
         }
