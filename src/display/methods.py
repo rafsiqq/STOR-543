@@ -28,7 +28,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
 
     @model_validator(mode='after')
@@ -60,6 +60,7 @@ class ModelMethod:
             'sarsa': EpsilonGreedy(epsilon=0.0),
             'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
             'dqn': EpsilonGreedy(epsilon=0.0),
+            'ppo': PolicySampling(),
         }
         strategy = strategies[config.algorithm]
         self.agent = GameAgent(model, strategy)
