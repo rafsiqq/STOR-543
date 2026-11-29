@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from src.display.methods import PROJECT_ROOT, load_methods
 from src.display.server import create_app
 from src.game.constants import BOARD_SIZE
-from src.game.train import GameTrainer
+from src.game.train import GameSelfPlayTrainer, GameTrainer
 from src.rl.experience import Decision
 
 
@@ -175,7 +175,8 @@ def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
     for config in configs:
         run_dir = tmp_path / config['run_dir']
         assert run_dir.is_relative_to(tmp_path)
-        trainer = GameTrainer(str(run_dir), config['algorithm'], plot_metrics=False)
+        trainer_type = GameSelfPlayTrainer if config['algorithm'] == 'alphazero' else GameTrainer
+        trainer = trainer_type(str(run_dir), config['algorithm'], plot_metrics=False)
         trainer.save_results()
     monkeypatch.setattr('src.display.methods.PROJECT_ROOT', tmp_path)
     working_dir = tmp_path / 'elsewhere'
@@ -218,3 +219,90 @@ def test_sarsa_lambda_route_skips_a_value_only_td_checkpoint(configured_routes, 
     path.write_text(yaml.safe_dump(config))
     assert 'sarsa_lambda' not in load_methods(configured_routes)
     assert 'sarsa_lambda.yaml' in capsys.readouterr().out
+
+
+@pytest.fixture
+def configured_search_route(tmp_path):
+    run_dir = tmp_path / 'run'
+    trainer = GameSelfPlayTrainer(
+        str(run_dir), seed=543, batch_size=4,
+        search_kwargs={'max_simulations': 1}, replay_kwargs={'capacity': 8},
+    )
+    with torch.no_grad():
+        for parameter in trainer.learner.model.parameters():
+            parameter.zero_()
+        trainer.learner.model.policy_head.bias[0] = 100
+        trainer.learner.model.policy_head.bias[8] = 10
+    trainer.save_results()
+    directory = tmp_path / 'routes'
+    directory.mkdir()
+    (directory / 'alphazero.yaml').write_text(yaml.safe_dump({
+        'id': 'alphazero', 'name': 'AlphaZero MCTS', 'algorithm': 'alphazero',
+        'run_dir': str(run_dir), 'board_sizes': [BOARD_SIZE], 'max_simulations': 2,
+    }), encoding='utf-8')
+    return directory
+
+
+@pytest.mark.parametrize('player', [1, -1])
+def test_search_route_uses_legal_deterministic_mcts_for_both_players(configured_search_route, player):
+    app = create_app(configured_search_route)
+    payload = position(player)
+    payload['board'][0][0] = 1
+    if player == 1:
+        payload['board'][0][1:3] = [-1, -1]
+    with TestClient(app) as client:
+        method = app.state.methods['alphazero']
+        model = method.agent.search.evaluator.evaluator
+        weights = {name: value.clone() for name, value in model.state_dict().items()}
+        assert method.agent.search.config.max_simulations == 2
+        catalog = client.get('/api/methods').json()
+        assert any(item['id'] == 'alphazero' for item in catalog)
+        for _ in range(2):
+            response = client.post('/api/move/alphazero', json=payload)
+            assert response.status_code == 200, response.text
+            assert response.json() == {'action': 8}
+        payload['board'][0][:6] = [1] * 6
+        assert client.post('/api/move/alphazero', json=payload).json() == {'action': None}
+        assert client.post('/api/move/alphazero', json={
+            'board': [[0] * 9 for _ in range(9)], 'current_player': 1, 'stones_left': 1,
+        }).status_code == 422
+    assert not model.training
+    assert all(parameter.grad is None for parameter in model.parameters())
+    for name, value in model.state_dict().items():
+        torch.testing.assert_close(value, weights[name], rtol=0, atol=0)
+
+
+def test_search_route_defaults_to_checkpoint_search_budget(configured_search_route):
+    path = configured_search_route / 'alphazero.yaml'
+    config = yaml.safe_load(path.read_text())
+    del config['max_simulations']
+    path.write_text(yaml.safe_dump(config), encoding='utf-8')
+    method = load_methods(configured_search_route)['alphazero']
+    assert method.agent.search.config.max_simulations == 1
+
+
+@pytest.mark.parametrize('change', [
+    {'win_count': 5}, {'reference_player': 3}, {'algorithm': 'actor_critic'},
+    {'model_spec': {}}, {'search': {'max_simulations': 0}},
+])
+def test_search_routes_reject_incompatible_metadata(configured_search_route, change, capsys):
+    config_path = configured_search_route / 'alphazero.yaml'
+    config = yaml.safe_load(config_path.read_text())
+    del config['max_simulations']
+    config_path.write_text(yaml.safe_dump(config), encoding='utf-8')
+    path = configured_search_route.parent / 'run' / 'checkpoint.pt'
+    checkpoint = torch.load(path, weights_only=True)
+    checkpoint['metadata'].update(change)
+    torch.save(checkpoint, path)
+    assert 'alphazero' not in load_methods(configured_search_route)
+    assert 'alphazero.yaml' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('simulations', [0, -1, True, 1.5])
+def test_search_routes_reject_invalid_simulation_budgets(configured_search_route, simulations, capsys):
+    path = configured_search_route / 'alphazero.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['max_simulations'] = simulations
+    path.write_text(yaml.safe_dump(config), encoding='utf-8')
+    assert 'alphazero' not in load_methods(configured_search_route)
+    assert 'alphazero.yaml' in capsys.readouterr().out

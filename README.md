@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, or `sarsa_lambda`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -112,6 +112,12 @@ while built-in players support sizes 1–19. Inference converts browser players
 greedy evaluation with legal masking for actor-critic, SARSA, and SARSA(lambda).
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
+
+The `alphazero` route uses MCTS with the trained policy/value model. Its optional
+`max_simulations` sets the inference search budget independently of training;
+omitting it uses the checkpoint's search budget. Evaluation chooses the most
+visited move without sampling or updating model weights. The example route is
+`POST /api/move/alphazero`, backed by `runs/alphazero/checkpoint.pt`.
 
 ### Training
 
