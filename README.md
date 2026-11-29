@@ -492,6 +492,30 @@ Checkpoints include any unfinished rollout, so resuming continues exactly.
 `ProximalPolicyOptimization.policy_loss` is the single method a KL-penalty
 variant needs to override; `generalized_advantages` is shared.
 
+#### The PPO method used for the trained bots
+
+PPO from random weights settled on racing for six and did not learn to block,
+whatever opponent it trained against. The trained PPO bots therefore use two
+stages:
+
+1. **Pretrain on the deterministic tactical player** (supervised): the network
+   learns to play the tactical player's move in each position.
+2. **Fine-tune with PPO** from those weights: half self-play, half games in
+   which a rising share of the opposing stones comes from the tactical player,
+   with potential-based shaping, small policy steps, and a value warm-up.
+
+```bash
+uv run python -m scripts.pretrain configs/pretrain/ppo_restnet_deep.yaml
+uv run python -m scripts.train configs/train/ppo_restnet_deep_finetune.yaml
+```
+
+`runs/ppo_restnet_deep_finetune` holds the result (4,000 PPO games after
+pretraining), served as PPO / ResTNet in the browser. Over 200 games against the
+full-strength tactical player it scored 29 wins, 0 draws and 171 losses; the
+pretrained weights alone scored 16 wins, 33 draws and 151 losses. `runs/ppo` is
+the earlier linear model trained by PPO from random weights; it beats the random
+player and loses every game to the tactical player.
+
 ### Extending the framework
 
 The online trainers and eligibility-trace lifecycle tests form the baseline for new work.
