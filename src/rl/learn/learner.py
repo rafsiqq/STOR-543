@@ -51,6 +51,9 @@ class Learner(ABC):
         self._consumed.clear()
         self._last_decisions.clear()
 
+    def finish_episode(self) -> dict[str, float] | None:
+        return None
+
     def _check_transition(self, transition: LearningTransition) -> bool:
         key = (transition.trajectory_id, transition.decision_index)
         if key in self._consumed:

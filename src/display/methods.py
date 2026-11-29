@@ -32,7 +32,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'alphazero']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
     max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
@@ -74,6 +74,7 @@ class ModelMethod:
             'sarsa': EpsilonGreedy(epsilon=0.0),
             'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
             'dqn': EpsilonGreedy(epsilon=0.0),
+            'ppo': PolicySampling(),
         }
         if config.algorithm == 'alphazero':
             reference_player = metadata['reference_player']

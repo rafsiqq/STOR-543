@@ -21,7 +21,7 @@ def configured_routes(tmp_path):
     directory.mkdir()
     for id, algorithm in [
         ('actor', 'actor_critic'), ('td', 'sarsa'),
-        ('sarsa_lambda', 'sarsa_lambda'), ('dqn', 'dqn'),
+        ('sarsa_lambda', 'sarsa_lambda'), ('dqn', 'dqn'), ('ppo', 'ppo'),
     ]:
         run_dir = tmp_path / id
         trainer = GameTrainer(str(run_dir), algorithm, plot_metrics=False)
@@ -48,7 +48,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         response = client.get('/api/methods')
         assert response.status_code == 200
         methods = {method['id']: method for method in response.json()}
-        assert set(methods) == {'human', 'random', 'actor', 'td', 'sarsa_lambda', 'dqn'}
+        assert set(methods) == {'human', 'random', 'actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'}
         assert methods['actor'] == {
             'id': 'actor', 'name': 'Actor', 'input': 'computer',
             'route': '/api/move/actor', 'board_sizes': [BOARD_SIZE],
@@ -56,7 +56,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         assert methods['random']['board_sizes'] == list(range(1, 20))
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'])
 @pytest.mark.parametrize('player', [1, -1])
 def test_models_suggest_empty_cells_for_both_players(configured_routes, id, player):
     payload = position(player)
@@ -105,7 +105,7 @@ def test_concurrent_requests_do_not_mutate_players_or_weights(configured_routes)
 
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'])
 def test_trained_models_reject_smaller_boards(configured_routes, id):
     with TestClient(create_app(configured_routes)) as client:
         response = client.post(f'/api/move/{id}', json={
@@ -115,7 +115,7 @@ def test_trained_models_reject_smaller_boards(configured_routes, id):
         assert str(BOARD_SIZE) in response.json()['detail']
 
 
-@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn'])
+@pytest.mark.parametrize('id', ['actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'])
 @pytest.mark.parametrize('ended', ['win', 'full'])
 def test_finished_positions_have_no_suggestion(configured_routes, id, ended):
     payload = position()
@@ -167,7 +167,7 @@ def test_invalid_route_configs_are_skipped(configured_routes, change, capsys):
 
 def test_duplicate_method_ids_are_skipped_and_reported(configured_routes, capsys):
     (configured_routes / 'duplicate.yml').write_text((configured_routes / 'td.yaml').read_text())
-    assert set(load_methods(configured_routes)) == {'actor', 'td', 'sarsa_lambda', 'dqn'}
+    assert set(load_methods(configured_routes)) == {'actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'}
     assert 'Duplicate' in capsys.readouterr().out
 
 

@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, or `alphazero`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `ppo`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -109,7 +109,7 @@ Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` ar
 reserved. Trained models require the configured `BOARD_SIZE` (currently 13),
 while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), and DQN.
+greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, and PPO.
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
@@ -128,6 +128,7 @@ uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
+uv run python -m scripts.train configs/train/ppo.yaml
 ```
 
 The first config trains actor-critic; the second trains one-step SARSA. The third
@@ -318,6 +319,25 @@ need no architecture setting. Resuming requires the same `model_kwargs`.
 To add an architecture, write the module under `src/game/models/` and register
 its name and options in `src/game/models/construction.py`.
 
+### Proximal policy optimization
+
+`algorithm: ppo` trains the policy and value heads from complete self-play games.
+The trainer collects `rollout_episodes` games with a fixed policy, then the learner
+runs `epochs` passes of `batch_size` minibatches over that rollout. Behavior
+log-probabilities and values are computed once, before the first gradient step.
+
+Advantages use generalized advantage estimation along each player's own
+trajectory. A transition's next state is already that player's next decision, so
+values are never negated between players. `trace_lambda` sets the GAE lambda:
+zero gives one-step TD errors and one gives the discounted outcome minus the value.
+
+The policy loss is the clipped surrogate with `clip_ratio`; the total loss adds
+`value_loss_weight` times value MSE and subtracts `entropy_weight` times the
+masked policy entropy. Illegal actions are masked in collection and in the loss.
+Checkpoints include any unfinished rollout, so resuming continues exactly.
+`ProximalPolicyOptimization.policy_loss` is the single method a KL-penalty
+variant needs to override; `generalized_advantages` is shared.
+
 ### Extending the framework
 
 The online trainers and eligibility-trace lifecycle tests form the baseline for new work.
@@ -335,7 +355,7 @@ observation/action encoding without inheriting the online trainer's one-step
 update schedule. Give each new method
 its own analytical target/loss tests and boundary tests before assessing win rates.
 
-To compare a trained DQN model against the uniform-random player from both seats:
+To compare any trained model against the uniform-random player from both seats:
 
 ```bash
 uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20

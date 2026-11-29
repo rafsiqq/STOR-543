@@ -16,6 +16,7 @@ HEADS = {
     "td_lambda": ["value"],
     "sarsa_lambda": ["action_value"],
     "dqn": ["action_value"],
+    "ppo": ["policy", "value"],
 }
 DEFAULT_ARCHITECTURES = {"dqn": "conv_q"}
 RESNET_DEFAULTS = {"channels": 32, "blocks": 2}
@@ -24,7 +25,7 @@ RESNET_DEFAULTS = {"channels": 32, "blocks": 2}
 def model_spec(algorithm: str, *, architecture: str | None = None, **options) -> dict:
     if algorithm not in HEADS:
         raise ValueError(
-            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', or 'dqn'"
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', or 'ppo'"
         )
     if architecture is None:
         architecture = DEFAULT_ARCHITECTURES.get(algorithm, "linear")
