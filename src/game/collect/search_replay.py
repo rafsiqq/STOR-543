@@ -9,10 +9,10 @@ import torch
 # internal
 from src.game.collect.search_sample import GameSearchSample
 from src.game.elements import GameAction, GameState
-from src.rl.experience import ReplayBuffer
+from src.rl.experience import SampleReplayBuffer
 
 
-class GameSearchReplayBuffer(ReplayBuffer[GameSearchSample]):
+class GameSearchReplayBuffer(SampleReplayBuffer[GameSearchSample]):
     def _copy_item(self, sample: GameSearchSample) -> GameSearchSample:
         return replace(sample, policy_target=dict(sample.policy_target))
 

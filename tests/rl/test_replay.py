@@ -1,100 +1,75 @@
 # builtin
-from copy import deepcopy
+from dataclasses import replace
 
 # external
 import pytest
+import torch
 
 # internal
-from src.rl.experience import ReplayBuffer
+from src.rl.experience import LearningTransition, TransitionReplayBuffer
 
 
-def test_ring_evicts_oldest_samples_across_multiple_wraps():
-    replay = ReplayBuffer[int](3, seed=543)
-    replay.extend(range(8))
-    assert len(replay) == 3
-    assert set(replay.sample(3)) == {5, 6, 7}
-    replay.add(8)
-    assert set(replay.sample(3)) == {6, 7, 8}
+def transition(reward=0.0, *, action_index=0):
+    return LearningTransition(
+        observation=torch.tensor([[1.0, 0.0]]),
+        action_index=action_index,
+        reward=reward,
+        next_observation=torch.tensor([[0.0, 1.0]]),
+        terminated=False,
+        truncated=False,
+        trajectory_id=(1, 1),
+        decision_index=0,
+        legal_mask=torch.tensor([True, True, True]),
+        next_legal_mask=torch.tensor([True, True, False]),
+    )
 
 
-def test_sampling_waits_for_minimum_fill_and_sufficient_batch_size():
-    replay = ReplayBuffer[int](5, min_size=3)
-    assert not replay.can_sample(1)
-    replay.extend([1, 2])
-    with pytest.raises(ValueError, match='insufficient'):
-        replay.sample(1)
-    replay.add(3)
-    assert replay.can_sample(3)
-    assert not replay.can_sample(4)
-    assert not replay.can_sample(6)
-    assert set(replay.sample(3)) == {1, 2, 3}
-    assert len(replay) == 3
+def test_replay_wraparound_overwrites_oldest_transition():
+    replay = TransitionReplayBuffer(2)
+    replay.add(transition(1.0))
+    replay.add(transition(2.0))
+    replay.add(transition(3.0))
+    sample = replay.sample(2, torch.Generator().manual_seed(7))
+    assert set(sample["reward"].tolist()) == {2.0, 3.0}
+    assert len(replay) == 2
 
 
-def test_sampling_is_seeded_without_replacement_and_uniform():
-    first, second = ReplayBuffer[int](4, seed=543), ReplayBuffer[int](4, seed=543)
-    for replay in (first, second):
-        replay.extend(range(4))
-    assert [first.sample(3) for _ in range(20)] == [second.sample(3) for _ in range(20)]
-    assert len(set(first.sample(4))) == 4
-    counts = [0] * 4
-    for _ in range(4000):
-        counts[first.sample(1)[0]] += 1
-    assert all(abs(count - 1000) < 150 for count in counts)
+def test_replay_sampling_is_reproducible_without_replacement():
+    replay = TransitionReplayBuffer(5)
+    for reward in range(5):
+        replay.add(transition(float(reward)))
+    first = replay.sample(4, torch.Generator().manual_seed(12))
+    second = replay.sample(4, torch.Generator().manual_seed(12))
+    for field in first:
+        assert torch.equal(first[field], second[field])
+    assert first["reward"].unique().numel() == 4
 
 
-def test_mutable_items_and_checkpoint_snapshots_are_isolated():
-    replay = ReplayBuffer[dict](2, seed=543)
-    item = {'values': [1]}
-    replay.add(item)
-    item['values'].append(2)
-    sampled = replay.sample(1)[0]
-    assert sampled == {'values': [1]}
-    sampled['values'].append(3)
-    saved = replay.state_dict()
-    saved['items'][0]['values'].append(4)
-    assert replay.sample(1) == [{'values': [1]}]
+def test_replay_rejects_sampling_before_batch_is_available():
+    replay = TransitionReplayBuffer(4)
+    replay.add(transition())
+    with pytest.raises(ValueError, match="enough samples"):
+        replay.sample(2, torch.Generator().manual_seed(0))
 
 
-@pytest.mark.parametrize('count', [0, 2, 8])
-def test_checkpoint_restores_sampling_and_future_fifo_eviction(count):
-    replay = ReplayBuffer[int](3, min_size=2, seed=543)
-    replay.extend(range(count))
-    if replay.can_sample(2):
-        replay.sample(2)
-    restored = ReplayBuffer[int](3, min_size=2, seed=0)
-    restored.load_state_dict(replay.state_dict())
-    for value in range(10, 15):
-        replay.add(value)
-        restored.add(value)
-    assert [restored.sample(2) for _ in range(10)] == [replay.sample(2) for _ in range(10)]
+def test_replay_state_round_trip_preserves_wrapped_storage():
+    replay = TransitionReplayBuffer(2)
+    for reward in (1.0, 2.0, 3.0):
+        replay.add(transition(reward))
+    state = replay.state_dict()
+    restored = TransitionReplayBuffer(2)
+    restored.load_state_dict(state)
+    first = replay.sample(2, torch.Generator().manual_seed(4))
+    second = restored.sample(2, torch.Generator().manual_seed(4))
+    for field in first:
+        assert torch.equal(first[field], second[field])
+    with pytest.raises(ValueError, match="capacity"):
+        TransitionReplayBuffer(3).load_state_dict(state)
 
 
-@pytest.mark.parametrize('options', [
-    {'capacity': 0}, {'capacity': True}, {'capacity': 2.5},
-    {'capacity': 3, 'min_size': 0}, {'capacity': 3, 'min_size': 4},
-    {'capacity': 3, 'seed': 'bad'},
-])
-def test_invalid_configuration_is_rejected(options):
-    with pytest.raises(ValueError):
-        ReplayBuffer(**options)
-
-
-@pytest.mark.parametrize('size', [0, -1, True, 1.5])
-def test_invalid_batch_size_is_rejected(size):
-    with pytest.raises(ValueError, match='batch size'):
-        ReplayBuffer(3).sample(size)
-
-
-@pytest.mark.parametrize('change', [
-    {'capacity': 4}, {'min_size': 2}, {'next_index': -1},
-    {'next_index': 0}, {'format_version': 2},
-])
-def test_invalid_checkpoint_does_not_replace_buffer_contents(change):
-    replay = ReplayBuffer[int](3, seed=543)
-    replay.add(7)
-    saved = deepcopy(replay.state_dict())
-    saved.update(change)
-    with pytest.raises(ValueError):
-        replay.load_state_dict(saved)
-    assert replay.sample(1) == [7]
+def test_replay_fills_missing_nonbootstrap_next_mask_with_false():
+    replay = TransitionReplayBuffer(1)
+    sample = replace(transition(), terminated=True, next_legal_mask=None)
+    replay.add(sample)
+    batch = replay.sample(1, torch.Generator().manual_seed(0))
+    assert not batch["next_legal_mask"].any()

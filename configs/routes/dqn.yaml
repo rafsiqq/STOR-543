@@ -1,0 +1,5 @@
+id: dqn
+name: DQN
+run_dir: runs/dqn
+algorithm: dqn
+board_sizes: [13]

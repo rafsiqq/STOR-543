@@ -47,6 +47,9 @@ class GameTransitionEncoder:
             legal_mask=torch.tensor(transition.state.get_legal_action_mask(), device=device),
             next_action_index=next_action_index,
             decision_steps=transition.decision_steps,
+            next_legal_mask=torch.tensor(
+                transition.next_state.get_legal_action_mask(), device=device
+            ),
         )
 
     def _action_index(self, action: GameAction, state: GameState, player: int) -> int:

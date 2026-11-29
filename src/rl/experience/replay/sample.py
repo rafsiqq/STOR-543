@@ -12,7 +12,7 @@ from typing import Any, Generic, TypeVar
 Sample = TypeVar("Sample")
 
 
-class ReplayBuffer(Generic[Sample]):
+class SampleReplayBuffer(Generic[Sample]):
     def __init__(self, capacity: int, *, min_size: int = 1, seed: int | None = None):
         if type(capacity) is not int or capacity < 1:
             raise ValueError("Replay capacity must be a positive integer")
