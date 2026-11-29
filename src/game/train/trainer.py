@@ -99,8 +99,12 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             options = dict(self.opponent_kwargs)
             if options.pop("type", None) != "tactical":
                 raise ValueError("opponent_kwargs type must be 'tactical'")
-            rate = options.pop("rate", 0.5)
-            agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), rate=rate)
+            mixing = {
+                name: options.pop(name)
+                for name in ("rate", "move_share", "max_move_share", "share_step", "share_window", "share_target")
+                if name in options
+            }
+            agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), **mixing)
             adapter = LearnerSeatAdapter()
         super().__init__(
             save_path,
@@ -116,9 +120,15 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             self.load_checkpoint()
 
     def run_train_episode(self) -> dict[str, float]:
-        if isinstance(self.collector.agent, MixedOpponentAgent):
-            self.collector.agent.start_episode()
-        return super().run_train_episode()
+        agent = self.collector.agent
+        if not isinstance(agent, MixedOpponentAgent):
+            return super().run_train_episode()
+        agent.start_episode()
+        metrics = super().run_train_episode()
+        if agent.opponent_seat is not None:
+            self.logger.log_scalar("opponent_move_share", agent.move_share, episode=self.completed_episodes)
+            agent.record_result(metrics["result_vs_opponent"])
+        return metrics
 
     def _reward_metrics(self, record: StepRecord) -> dict[str, float]:
         metrics = {
@@ -147,10 +157,15 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         ) | ({"shaping": self.shaping_kwargs} if self.shaping_kwargs else {})
 
     def _strategy_state(self) -> dict:
-        strategy = self.collector.agent.strategy
-        return {"epsilon": strategy.epsilon} if isinstance(strategy, EpsilonGreedy) else {}
+        agent = self.collector.agent
+        state = {"epsilon": agent.strategy.epsilon} if isinstance(agent.strategy, EpsilonGreedy) else {}
+        if isinstance(agent, MixedOpponentAgent):
+            state["opponent"] = agent.state_dict()
+        return state
 
     def _restore_strategy_state(self, state: dict):
         strategy = self.collector.agent.strategy
         if isinstance(strategy, EpsilonGreedy):
             strategy.epsilon = state["epsilon"]
+        if isinstance(self.collector.agent, MixedOpponentAgent):
+            self.collector.agent.load_state_dict(state["opponent"])

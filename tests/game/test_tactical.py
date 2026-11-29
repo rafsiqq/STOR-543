@@ -215,3 +215,77 @@ def test_browser_route_plays_tactical_moves_for_both_colours(tmp_path):
         assert client.post("/api/move/tactical", json={
             "board": full, "current_player": 1, "stones_left": 1,
         }).json() == {"action": None}
+
+
+def mixed(**options):
+    model = GameLinearModel(policy=True, value=True)
+    generator = torch.Generator().manual_seed(0)
+    from src.rl.agent.selection import PolicySampling
+    agent = GameAgent(model, PolicySampling(), generator=generator)
+    return MixedOpponentAgent(agent, TacticalAgent(generator=generator), **options)
+
+
+def test_move_share_splices_tactical_and_self_policy_stones_into_the_opposing_seat():
+    threat = GameState(board_with(mine=[(6, col) for col in range(5)], theirs=[(0, 0), (12, 12), (0, 12), (12, 0)]))
+    assert threat.get_player_index() == 2
+    blocks = {(6, 5)}
+    def block_rate(share):
+        agent = mixed(rate=1.0, move_share=share)
+        agent.opponent_seat = 2
+        decisions = [agent.act(threat) for _ in range(200)]
+        assert all(isinstance(decision, OpponentDecision) for decision in decisions)
+        return sum(decision.action_taken.move in blocks for decision in decisions) / 200
+    assert block_rate(1.0) == 1.0
+    assert block_rate(0.0) < 0.1
+    assert 0.3 < block_rate(0.5) < 0.7
+
+
+def test_move_share_rises_only_after_a_window_of_good_results():
+    agent = mixed(rate=1.0, move_share=0.1, share_step=0.1, share_window=4, share_target=0.0, max_move_share=0.3)
+    for result in (1, -1, -1, 1):
+        agent.record_result(result)
+    assert agent.move_share == pytest.approx(0.1)
+    for result in (1, 1, -1, 1):
+        agent.record_result(result)
+    assert agent.move_share == pytest.approx(0.2)
+    for _ in range(12):
+        agent.record_result(1)
+    assert agent.move_share == pytest.approx(0.3)
+    restored = mixed(rate=1.0, move_share=0.1, share_step=0.1, share_window=4, max_move_share=0.3)
+    agent.record_result(1)
+    restored.load_state_dict(agent.state_dict())
+    assert restored.move_share == agent.move_share and restored.results == [1]
+
+
+@pytest.mark.parametrize("options", [
+    {"move_share": 1.5}, {"move_share": 0.5, "max_move_share": 0.2}, {"share_step": -0.1},
+    {"share_window": 0}, {"share_target": 2.0}, {"max_move_share": 0.0, "move_share": 0.0},
+])
+def test_invalid_mixing_options_rejected(options):
+    with pytest.raises(ValueError):
+        mixed(**options)
+
+
+def test_curriculum_trains_logs_and_resumes_exactly(tmp_path):
+    output = str(tmp_path / "run")
+    options = {
+        "seed": 5, "plot_metrics": False,
+        "opponent_kwargs": {
+            "type": "tactical", "rate": 1.0, "move_share": 0.0, "share_step": 0.25,
+            "share_window": 1, "share_target": -1.5 + 0.5,
+        },
+    }
+    control = GameTrainer(output, "actor_critic", **options)
+    for _ in range(3):
+        control.run_train_episode()
+    shares = [entry[-1] for entry in control.logger.state_dict()["data"]["opponent_move_share"]]
+    assert shares[0] == 0.0 and len(shares) == 3
+    control.save_results()
+    control.run_train_episode()
+    resumed = GameTrainer(output, "actor_critic", **{**options, "seed": 99, "resume": True})
+    assert resumed.collector.agent.move_share == shares[-1] or resumed.collector.agent.move_share >= shares[-1]
+    resumed.run_train_episode()
+    assert resumed.collector.agent.state_dict() == control.collector.agent.state_dict()
+    assert resumed.logger.state_dict() == control.logger.state_dict()
+    for name, value in control.learner.model.state_dict().items():
+        torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)

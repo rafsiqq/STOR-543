@@ -343,6 +343,28 @@ environment from the learner's view. Those episodes log `result_vs_opponent`
 (+1 win, 0 draw, -1 loss). Opponent choices draw from the trainer's seeded
 generator, so resuming continues exactly.
 
+By default the opponent plays every stone of its seat. `move_share` mixes at
+the level of single stones instead: each stone of the opposing seat comes from
+the opponent with that probability and from the learner's own policy otherwise.
+The learner still learns only from its own seat. A curriculum can raise the
+share as the learner improves:
+
+```yaml
+opponent_kwargs:
+  type: tactical
+  rate: 0.5
+  move_share: 0.1
+  max_move_share: 1.0
+  share_step: 0.1
+  share_window: 100
+  share_target: -0.2
+```
+
+After every `share_window` opponent episodes, `move_share` rises by
+`share_step` if the mean `result_vs_opponent` over that window is above
+`share_target`. The current value is logged as `opponent_move_share` and saved
+in checkpoints.
+
 ### Reward shaping
 
 Wins and losses arrive only at the end of a game, so early training has little
