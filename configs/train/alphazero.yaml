@@ -1,3 +1,4 @@
+model: feedforward
 save_path: runs/alphazero
 algorithm: alphazero
 num_rounds: 100

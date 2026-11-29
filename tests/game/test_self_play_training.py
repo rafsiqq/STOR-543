@@ -13,6 +13,7 @@ from src.game.train import GameSelfPlayTrainer
 
 def trainer(path, **overrides):
     options = {
+        "model": "feedforward",
         "seed": 543,
         "search_kwargs": {"max_simulations": 2},
         "replay_kwargs": {"capacity": 512, "min_size": 4},
@@ -91,7 +92,7 @@ def test_cli_runs_and_resumes_additional_rounds(tmp_path):
     output = tmp_path / 'run'
     path = tmp_path / 'training.yaml'
     config = {
-        'algorithm': 'alphazero', 'save_path': str(output), 'num_rounds': 1,
+        'algorithm': 'alphazero', 'model': 'feedforward', 'save_path': str(output), 'num_rounds': 1,
         'seed': 543, 'batch_size': 4, 'updates_per_round': 2,
         'search_kwargs': {'max_simulations': 1},
         'replay_kwargs': {'capacity': 512, 'min_size': 4},

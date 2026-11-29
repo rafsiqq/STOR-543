@@ -8,10 +8,11 @@ from tqdm import tqdm
 
 # internal
 from src.game.collect import GameCollector, GameSearchReplayBuffer, GameSearchTrajectoryAdapter
-from src.game.constants import MODEL_IN_DIM, WIN_COUNT
+from src.game.constants import WIN_COUNT
 from src.game.environment import GameSimulator
 from src.game.learn import GameSearchSampleEncoder
-from src.game.models import build_model, model_spec
+from src.game.models import build_model
+from src.game.models.specification import validate_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
@@ -26,6 +27,7 @@ class GameSelfPlayTrainer:
         save_path: str | Path,
         algorithm: str = "alphazero",
         *,
+        model: str,
         device: str = "cpu",
         seed: int | None = None,
         reference_player: int = 1,
@@ -68,7 +70,7 @@ class GameSelfPlayTrainer:
             raise ValueError("batch_size must not exceed replay capacity")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model("actor_critic", device=device)
+        model = build_model("alphazero", model, device=device)
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
         search = MonteCarloTreeSearch(self.search_config, GameSimulator(), adapter)
@@ -169,9 +171,7 @@ class GameSelfPlayTrainer:
         optimizer = self.learner.optimizer
         return {
             "algorithm": "alphazero",
-            "model_spec": model_spec("actor_critic") | {
-                "observation": "own_opponent_next_turn_v1", "input_dim": MODEL_IN_DIM,
-            },
+            "model_spec": self.learner.model.spec,
             "win_count": WIN_COUNT,
             "reference_player": self.reference_player,
             "search": asdict(self.search_config),
@@ -219,6 +219,7 @@ class GameSelfPlayTrainer:
         if self._running_round:
             raise RuntimeError("Cannot restore a self-play checkpoint during a round")
         checkpoint = load_checkpoint(path if path is not None else self.checkpoint_path)
+        validate_spec(checkpoint["metadata"].get("model_spec"), algorithm="alphazero")
         if checkpoint["metadata"] != self._checkpoint_metadata():
             raise ValueError("Checkpoint does not match this self-play trainer's configuration")
         self.learner.load_state_dict(checkpoint["learner"])
