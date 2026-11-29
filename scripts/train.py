@@ -29,7 +29,7 @@ def load_config(path: str | Path) -> tuple[dict, int]:
     allowed = {
         "save_path", "algorithm", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
-        "model_kwargs", "environment_kwargs",
+        "model_kwargs", "environment_kwargs", "opponent_kwargs",
     }
     if config["algorithm"] == "alphazero":
         allowed = {
@@ -39,7 +39,8 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         }
     if unknown := config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(unknown)}")
-    for key in ("learner_kwargs", "strategy_kwargs", "search_kwargs", "replay_kwargs", "model_kwargs", "environment_kwargs"):
+    for key in ("learner_kwargs", "strategy_kwargs", "search_kwargs", "replay_kwargs", "model_kwargs", "environment_kwargs", "opponent_kwargs",
+    ):
         if key in config and (
             not isinstance(config[key], dict)
             or not all(isinstance(name, str) for name in config[key])

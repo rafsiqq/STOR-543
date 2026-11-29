@@ -301,6 +301,48 @@ from, and not counted in `episode_length`. They draw from the trainer's seeded
 generator, so resuming continues exactly. Without the option, games start empty
 and existing checkpoints are unaffected.
 
+### Tactical opponent
+
+`TacticalAgent` is a rule-based Connect6 player that needs no training. For each
+stone it counts stones in every line of six on the board and applies the first
+rule that matches:
+
+1. **Win:** if a line with no opponent stones can be completed with the stones
+   left this turn, play in it.
+2. **Block:** if the opponent could complete a line next turn (four or more of
+   their stones and none of ours), play the empty intersection that sits in the
+   most such lines.
+3. **Build:** otherwise score every empty intersection by the lines through it,
+   weighting our own open lines most and the opponent's open lines half as much.
+
+Ties are broken at random. `mistake_rate` is the probability of ignoring the
+rules and playing a uniformly random legal stone: 1.0 is the random player and
+0.0 is full strength.
+
+It serves three purposes. In the browser it is the built-in **Tactical** player.
+For measurement, it is a much stricter benchmark than the random player:
+
+```bash
+uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical
+uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical --mistake-rate 0.5
+```
+
+For training, add `opponent_kwargs` to an online training config:
+
+```yaml
+opponent_kwargs:
+  type: tactical
+  rate: 0.5
+  mistake_rate: 0.25
+```
+
+`rate` is the share of episodes played against the opponent; the rest are
+self-play. In an opponent episode the learner is assigned Black or White at
+random and learns only from its own decisions. Opponent stones are part of the
+environment from the learner's view. Those episodes log `result_vs_opponent`
+(+1 win, 0 draw, -1 loss). Opponent choices draw from the trainer's seeded
+generator, so resuming continues exactly.
+
 ### Model architectures
 
 Every algorithm can train on any compatible network. Add `model_kwargs` to a

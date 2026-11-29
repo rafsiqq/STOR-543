@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 
 # internal
-from src.game.agent import GameAgent
+from src.game.agent import GameAgent, LearnerSeatAdapter, MixedOpponentAgent, TacticalAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.environment import GameEnvironment
 from src.game.learn import GameTransitionEncoder
@@ -30,6 +30,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         strategy_kwargs: dict | None = None,
         model_kwargs: dict | None = None,
         environment_kwargs: dict | None = None,
+        opponent_kwargs: dict | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
@@ -87,10 +88,19 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         self.epsilon_decay = epsilon_decay
         self.environment_kwargs = dict(environment_kwargs or {})
         environment = GameEnvironment(**self.environment_kwargs, generator=generator)
+        self.opponent_kwargs = dict(opponent_kwargs or {})
+        adapter = GameTrajectoryAdapter()
+        if self.opponent_kwargs:
+            options = dict(self.opponent_kwargs)
+            if options.pop("type", None) != "tactical":
+                raise ValueError("opponent_kwargs type must be 'tactical'")
+            rate = options.pop("rate", 0.5)
+            agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), rate=rate)
+            adapter = LearnerSeatAdapter()
         super().__init__(
             save_path,
             collector=GameCollector(agent, environment),
-            adapter=GameTrajectoryAdapter(),
+            adapter=adapter,
             encode_transition=GameTransitionEncoder().encode,
             learner=learner,
             reward_metrics=self._reward_metrics,
@@ -100,11 +110,20 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if resume:
             self.load_checkpoint()
 
+    def run_train_episode(self) -> dict[str, float]:
+        if isinstance(self.collector.agent, MixedOpponentAgent):
+            self.collector.agent.start_episode()
+        return super().run_train_episode()
+
     def _reward_metrics(self, record: StepRecord) -> dict[str, float]:
-        return {
+        metrics = {
             f"episode_reward/player_{player}": record.result.reward.get_reward_for(player)
             for player in (1, 2)
         }
+        opponent_seat = getattr(self.collector.agent, "opponent_seat", None)
+        if opponent_seat is not None:
+            metrics["result_vs_opponent"] = record.result.reward.get_reward_for(3 - opponent_seat)
+        return metrics
 
     def _after_episode(self):
         strategy = self.collector.agent.strategy
@@ -118,7 +137,9 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "model_spec": self.model_spec,
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
-        } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {})
+        } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {}) | (
+            {"opponent": self.opponent_kwargs} if self.opponent_kwargs else {}
+        )
 
     def _strategy_state(self) -> dict:
         strategy = self.collector.agent.strategy

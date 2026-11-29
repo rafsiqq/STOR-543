@@ -123,7 +123,7 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
     for path in sorted([*config_dir.glob('*.yaml'), *config_dir.glob('*.yml')]):
         try:
             config = RouteConfig.model_validate(yaml.safe_load(path.read_text(encoding='utf-8')))
-            if config.id in ('human', 'random') or config.id in methods:
+            if config.id in ('human', 'random', 'tactical') or config.id in methods:
                 raise ValueError(f'Duplicate or reserved method id: {config.id}')
             methods[config.id] = ModelMethod(config)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, yaml.YAMLError) as error:
@@ -138,4 +138,6 @@ def builtin_methods() -> list[dict]:
          'method': 'Human', 'network': None},
         {'id': 'random', 'name': 'Random', 'input': 'computer',
          'route': '/api/move/random', 'board_sizes': sizes, 'method': 'Random', 'network': None},
+        {'id': 'tactical', 'name': 'Tactical', 'input': 'computer',
+         'route': '/api/move/tactical', 'board_sizes': sizes, 'method': 'Tactical', 'network': None},
     ]

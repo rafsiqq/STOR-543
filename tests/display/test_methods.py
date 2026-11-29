@@ -48,7 +48,7 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         response = client.get('/api/methods')
         assert response.status_code == 200
         methods = {method['id']: method for method in response.json()}
-        assert set(methods) == {'human', 'random', 'actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'}
+        assert set(methods) == {'human', 'random', 'tactical', 'actor', 'td', 'sarsa_lambda', 'dqn', 'ppo'}
         assert methods['actor'] == {
             'id': 'actor', 'name': 'Actor', 'input': 'computer',
             'route': '/api/move/actor', 'board_sizes': [BOARD_SIZE],

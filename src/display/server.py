@@ -8,10 +8,12 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import numpy as np
 from pydantic import BaseModel, Field, model_validator
 
 # internal
 from src.display.methods import PROJECT_ROOT, builtin_methods, load_methods
+from src.game.agent import TacticalAgent
 
 
 Cell = Annotated[int, Field(ge=-1, le=1, strict=True)]
@@ -56,6 +58,12 @@ def create_app(config_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/move/{method_id}", response_model=MoveResponse)
     def move(method_id: str, request: MoveRequest):
+        if method_id == 'tactical':
+            board = np.asarray(request.board)
+            if not (board == 0).any():
+                return MoveResponse(action=None)
+            player = 1 if request.current_player == 1 else 2
+            return MoveResponse(action=TacticalAgent().choose(np.where(board == -1, 2, board), player, request.stones_left))
         if method_id != 'random':
             method = app.state.methods.get(method_id)
             if method is None:
