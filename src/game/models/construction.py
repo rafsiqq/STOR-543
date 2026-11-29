@@ -18,15 +18,16 @@ def model_spec(algorithm: str) -> dict:
             "channels": 32,
             "layers": 4,
         }
-    if algorithm not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda"):
+    if algorithm not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "ppo"):
         raise ValueError(
-            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', or 'dqn'"
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', or 'ppo'"
         )
     heads = {
         "actor_critic": ["policy", "value"],
         "sarsa": ["action_value"],
         "td_lambda": ["value"],
         "sarsa_lambda": ["action_value"],
+        "ppo": ["policy", "value"],
     }
     return {
         "architecture": "linear",
@@ -43,8 +44,8 @@ def build_model(
     if algorithm == "dqn":
         return GameConvQModel(device=device)
     return GameLinearModel(
-        policy=algorithm == "actor_critic",
-        value=algorithm in ("actor_critic", "td_lambda"),
+        policy=algorithm in ("actor_critic", "ppo"),
+        value=algorithm in ("actor_critic", "td_lambda", "ppo"),
         action_value=algorithm in ("sarsa", "sarsa_lambda"),
         device=device,
     )

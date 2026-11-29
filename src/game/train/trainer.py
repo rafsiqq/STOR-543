@@ -11,7 +11,9 @@ from src.game.learn import GameTransitionEncoder
 from src.game.models import build_model, model_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
-from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
+from src.rl.learn import (
+    DQN, OneStepActorCritic, OneStepSARSA, ProximalPolicyOptimization, SARSALambda, TDLambda,
+)
 from src.rl.train import EpisodicTrainer
 
 
@@ -49,6 +51,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "sarsa_lambda": EpsilonGreedy,
             "dqn": EpsilonGreedy,
             "actor_critic": PolicySampling,
+            "ppo": PolicySampling,
             "td_lambda": UniformRandom,
         }[algorithm]
         strategy = strategy_type(**(strategy_kwargs or {}))
@@ -66,8 +69,9 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "actor_critic": OneStepActorCritic,
             "td_lambda": TDLambda,
             "dqn": DQN,
+            "ppo": ProximalPolicyOptimization,
         }[algorithm]
-        if algorithm == "dqn":
+        if algorithm in ("dqn", "ppo"):
             learner = learner_type(
                 model,
                 seed=None if seed is None else seed + 1,
@@ -102,6 +106,11 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if isinstance(strategy, EpsilonGreedy):
             strategy.epsilon = max(self.epsilon_min, strategy.epsilon * self.epsilon_decay)
             self.logger.log_scalar("epsilon", strategy.epsilon, episode=self.completed_episodes)
+        if isinstance(self.learner, ProximalPolicyOptimization):
+            metrics = self.learner.finish_episode()
+            if metrics is not None:
+                self.learner_updates += int(metrics.pop("gradient_steps"))
+                self.logger.log_dict(metrics, episode=self.completed_episodes)
 
     def _checkpoint_metadata(self) -> dict:
         return {

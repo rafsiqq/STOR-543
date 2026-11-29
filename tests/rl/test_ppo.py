@@ -1,4 +1,5 @@
 # builtin
+from copy import deepcopy
 from dataclasses import replace
 
 # external
@@ -10,10 +11,12 @@ from torch.optim import SGD
 # internal
 from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter
+from src.game.elements import GameAction
 from src.game.learn import GameTransitionEncoder
 from src.game.models import build_model
+from src.game.train import GameTrainer
 from src.rl.agent.selection import PolicySampling
-from src.rl.experience import LearningTransition
+from src.rl.experience import Decision, LearningTransition
 from src.rl.learn.advantage import generalized_advantages
 from src.rl.learn.ppo import ProximalPolicyOptimization
 from src.rl.models import Prediction
@@ -159,3 +162,55 @@ def test_fits_a_real_self_play_game():
     metrics = ProximalPolicyOptimization(model, batch_size=16).fit(rollout)
     assert all(torch.isfinite(torch.tensor(value)) for value in metrics.values())
     assert any(not torch.equal(old, new) for old, new in zip(before, model.parameters()))
+
+
+MOVES = [(0, 0), (2, 0), (2, 1), (0, 1), (0, 2), (2, 2),
+         (4, 0), (0, 3), (0, 4), (4, 1), (4, 2), (0, 5)]
+TRAINER_OPTIONS = {
+    "seed": 7,
+    "plot_metrics": False,
+    "learner_kwargs": {"rollout_episodes": 2, "batch_size": 8, "epochs": 2},
+}
+
+
+@pytest.fixture
+def scripted(monkeypatch):
+    def act(self, state, *, mode="collect"):
+        return Decision(GameAction(state.get_player_index(), MOVES[int((state.board != 0).sum())]))
+    monkeypatch.setattr(GameAgent, "act", act)
+
+
+def test_trainer_holds_the_policy_fixed_until_the_rollout_is_complete(tmp_path, scripted):
+    trainer = GameTrainer(str(tmp_path / "ppo"), "ppo", **TRAINER_OPTIONS)
+    before = deepcopy(trainer.learner.model.state_dict())
+    trainer.run_train_episode()
+    assert trainer.learner_updates == 0
+    assert len(trainer.learner._rollout) == len(MOVES)
+    assert all(torch.equal(value, before[name]) for name, value in trainer.learner.model.state_dict().items())
+    trainer.run_train_episode()
+    assert trainer.learner_updates == 6
+    assert trainer.learner._rollout == []
+    assert any(not torch.equal(value, before[name]) for name, value in trainer.learner.model.state_dict().items())
+
+
+def test_rollout_keeps_both_players_terminal_credit(tmp_path, scripted):
+    trainer = GameTrainer(str(tmp_path / "ppo"), "ppo", **TRAINER_OPTIONS)
+    trainer.run_train_episode()
+    terminal = [sample for sample in trainer.learner._rollout if sample.terminated]
+    assert {sample.trajectory_id[1]: sample.reward for sample in terminal} == {1: 1.0, 2: -1.0}
+
+
+def test_trainer_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted):
+    output = str(tmp_path / "ppo-resume")
+    control = GameTrainer(output, "ppo", **TRAINER_OPTIONS)
+    control.run_train_episode()
+    control.save_results()
+    control.run_train_episode()
+    resumed = GameTrainer(output, "ppo", **{**TRAINER_OPTIONS, "seed": 99, "resume": True})
+    assert len(resumed.learner._rollout) == len(MOVES)
+    resumed.run_train_episode()
+    assert resumed.learner_updates == control.learner_updates == 6
+    assert torch.equal(resumed.learner.sampler.get_state(), control.learner.sampler.get_state())
+    assert resumed.logger.state_dict() == control.logger.state_dict()
+    for name, value in control.learner.model.state_dict().items():
+        torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)

@@ -122,6 +122,7 @@ uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
+uv run python -m scripts.train configs/train/ppo.yaml
 ```
 
 The first config trains actor-critic; the second trains one-step SARSA. The third
@@ -235,6 +236,25 @@ Learner state dictionaries include active traces and their pending decay factors
 Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
 trajectories against analytical lambda-return credit, interleave player updates,
 and check resets, collection cutoffs, duplicates, and checkpoint continuation.
+
+### Proximal policy optimization
+
+`algorithm: ppo` trains the policy and value heads from complete self-play games.
+The trainer collects `rollout_episodes` games with a fixed policy, then the learner
+runs `epochs` passes of `batch_size` minibatches over that rollout. Behavior
+log-probabilities and values are computed once, before the first gradient step.
+
+Advantages use generalized advantage estimation along each player's own
+trajectory. A transition's next state is already that player's next decision, so
+values are never negated between players. `trace_lambda` sets the GAE lambda:
+zero gives one-step TD errors and one gives the discounted outcome minus the value.
+
+The policy loss is the clipped surrogate with `clip_ratio`; the total loss adds
+`value_loss_weight` times value MSE and subtracts `entropy_weight` times the
+masked policy entropy. Illegal actions are masked in collection and in the loss.
+Checkpoints include any unfinished rollout, so resuming continues exactly.
+`ProximalPolicyOptimization.policy_loss` is the single method a KL-penalty
+variant needs to override; `generalized_advantages` is shared.
 
 ### Extending the framework
 

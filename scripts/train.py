@@ -19,9 +19,9 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         raise ValueError("num_episodes must be a positive integer")
     if not isinstance(config.get("save_path"), str) or not config["save_path"].strip():
         raise ValueError("save_path must be a nonempty string")
-    if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn"):
+    if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "ppo"):
         raise ValueError(
-            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', or 'dqn'"
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', or 'ppo'"
         )
     allowed = {
         "save_path", "algorithm", "device", "seed", "learner_kwargs", "strategy_kwargs",
