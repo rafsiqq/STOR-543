@@ -24,6 +24,10 @@ class GameState(State[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     def board(self) -> np.ndarray:
         return self._board
 
+    def get_state_key(self) -> str:
+        shape = "x".join(str(size) for size in self.board.shape)
+        return f"{shape}:{self.board.astype(np.uint8).tobytes().hex()}"
+
     def _check_if_won(self):
         self._terminal = False
         self._win_index: int | None = None

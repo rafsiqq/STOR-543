@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 # internal
-from src.game.train import GameTrainer
+from src.game.train import GameSelfPlayTrainer, GameTrainer
 
 
 def load_config(path: str | Path) -> tuple[dict, int]:
@@ -14,22 +14,31 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         config = yaml.safe_load(stream)
     if not isinstance(config, dict) or not all(isinstance(key, str) for key in config):
         raise ValueError("Config must be a YAML mapping with string keys")
-    num_episodes = config.pop("num_episodes", None)
-    if type(num_episodes) is not int or num_episodes < 1:
-        raise ValueError("num_episodes must be a positive integer")
+    count_key = "num_rounds" if config.get("algorithm") == "alphazero" else "num_episodes"
+    count = config.pop(count_key, None)
+    if type(count) is not int or count < 1:
+        raise ValueError(f"{count_key} must be a positive integer")
     if not isinstance(config.get("save_path"), str) or not config["save_path"].strip():
         raise ValueError("save_path must be a nonempty string")
-    if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "ppo"):
+    if config.get("algorithm") not in (
+        "actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "ppo", "alphazero"
+    ):
         raise ValueError(
-            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', or 'ppo'"
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', 'ppo', or 'alphazero'"
         )
     allowed = {
         "save_path", "algorithm", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
     }
+    if config["algorithm"] == "alphazero":
+        allowed = {
+            "save_path", "algorithm", "device", "seed", "learner_kwargs", "search_kwargs",
+            "replay_kwargs", "reference_player", "games_per_round", "updates_per_round",
+            "batch_size", "resume", "checkpoint_interval", "plot_metrics",
+        }
     if unknown := config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(unknown)}")
-    for key in ("learner_kwargs", "strategy_kwargs"):
+    for key in ("learner_kwargs", "strategy_kwargs", "search_kwargs", "replay_kwargs"):
         if key in config and (
             not isinstance(config[key], dict)
             or not all(isinstance(name, str) for name in config[key])
@@ -38,7 +47,7 @@ def load_config(path: str | Path) -> tuple[dict, int]:
     for key in ("resume", "plot_metrics"):
         if key in config and type(config[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")
-    return config, num_episodes
+    return config, count
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -46,9 +55,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("config", type=Path)
     args = parser.parse_args(argv)
     try:
-        trainer_kwargs, num_episodes = load_config(args.config)
-        trainer = GameTrainer(**trainer_kwargs)
-        trainer.train_multiple(num_episodes)
+        trainer_kwargs, count = load_config(args.config)
+        trainer_type = GameSelfPlayTrainer if trainer_kwargs["algorithm"] == "alphazero" else GameTrainer
+        trainer = trainer_type(**trainer_kwargs)
+        trainer.train_multiple(count)
     except (OSError, yaml.YAMLError, TypeError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 

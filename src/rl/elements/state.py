@@ -27,6 +27,10 @@ class State(ABC, Generic[T]):
         return self._representation
     
     @abstractmethod
+    def get_state_key(self) -> str:
+        pass
+    
+    @abstractmethod
     def get_valid_actions(self) -> list[Action]:
         pass
     

@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, or `ppo`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `ppo`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -112,6 +112,12 @@ while built-in players support sizes 1–19. Inference converts browser players
 greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, and PPO.
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
+
+The `alphazero` route uses MCTS with the trained policy/value model. Its optional
+`max_simulations` sets the inference search budget independently of training;
+omitting it uses the checkpoint's search budget. Evaluation chooses the most
+visited move without sampling or updating model weights. The example route is
+`POST /api/move/alphazero`, backed by `runs/alphazero/checkpoint.pt`.
 
 ### Training
 
@@ -190,6 +196,43 @@ an accidental fresh run. Resume is supported between episodes, not mid-episode.
 CSV logs and optional plots are written under `<save_path>/logs`; use
 `plot_metrics: false` to skip plots. Paths are relative to the working directory.
 
+### MCTS self-play training
+
+```bash
+uv run python -m scripts.train configs/train/alphazero.yaml
+```
+
+`algorithm: alphazero` selects `GameSelfPlayTrainer`. Each round collects
+`games_per_round` complete self-play games with unchanged network weights, stores
+the root search policies and player-relative outcomes in replay, then performs
+`updates_per_round` minibatch updates. Both players share the same policy/value
+model. This initial implementation uses the existing linear architecture;
+the configuration name selects the training workflow, not a larger network.
+
+`search_kwargs.max_simulations` controls search cost per placement.
+`replay_kwargs.capacity` limits stored positions, and `replay_kwargs.min_size`
+sets the warmup threshold. Fitting starts when replay contains at least both
+`min_size` and `batch_size` positions. Updates skipped during warmup are not
+carried forward. Sampling is uniform without replacement within each minibatch.
+Incomplete or truncated games do not supply outcome training targets.
+
+Collection samples directly from root visits, while evaluation selects the most
+visited move. Root exploration noise and temperature schedules remain future
+extensions. Training uses masked policy cross-entropy plus weighted outcome MSE,
+with AdamW and optional gradient clipping configured through `learner_kwargs`.
+
+`num_rounds` means additional rounds, including after `resume: true`.
+`checkpoint_interval` is measured in rounds. Checkpoints at completed round
+boundaries include the model, optimizer, replay, sampling and Torch RNG states,
+counters, and logs. Resume validates the architecture, rules, search, replay,
+learner, and collection/update schedule. An existing checkpoint is protected
+against accidental fresh-run overwrites.
+
+Logs include game lengths/outcomes, policy/value losses, replay size, generated
+and sampled position counts, and sampled examples per new position. Adjust
+`games_per_round`, `updates_per_round`, and `batch_size` together to control replay
+reuse. Short runs verify integration; measure playing strength separately.
+
 ### Validation
 
 ```bash
@@ -199,8 +242,10 @@ node --test tests/display/test_game.mjs
 
 Tests cover game rules, collection boundaries, per-player terminal credit,
 analytical learner updates, checkpoint continuation, configuration, and web
-inference. Short runs check integration rather than learning quality. Rollout algorithms (KLENT/PPO) and search (MCTS) are separate next steps;
-they still need their own correctness checks and scheduling/data components.
+inference. MCTS tests cover analytical selection/backups, perspective conversion,
+full-game collection, replay, batch losses, and self-play checkpoint continuation.
+Short runs check integration rather than learning quality. Rollout algorithms
+(KLENT/PPO) still need their own target construction and scheduling components.
 
 ### Eligibility trace learners
 
@@ -266,10 +311,11 @@ Add learners under `src/rl/learn/` and game prediction models under
 `src/game/models/`.
 
 KLENT/PPO need rollout target construction and a collect/fitting schedule that
-holds behavior data fixed during optimization. MCTS needs a planner-backed agent,
-branchable simulation, and explicit player perspectives in its backups. These
-workflows can share game mechanics and observation/action encoding without
-inheriting the online trainer's one-step update schedule. Give each new method
+holds behavior data fixed during optimization. MCTS uses a planner-backed agent,
+branchable simulation, fixed-reference search values, and player-relative training
+targets. Its synchronous self-play/replay coordinator shares game mechanics and
+observation/action encoding without inheriting the online trainer's one-step
+update schedule. Give each new method
 its own analytical target/loss tests and boundary tests before assessing win rates.
 
 To compare any trained model against the uniform-random player from both seats:

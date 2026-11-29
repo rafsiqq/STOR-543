@@ -5,6 +5,7 @@ from src.rl.learn.learner import Learner
 from src.rl.learn.ppo import ProximalPolicyOptimization
 from src.rl.learn.sarsa import OneStepSARSA
 from src.rl.learn.sarsa_lambda import SARSALambda
+from src.rl.learn.search_batch import SearchBatchLearner
 from src.rl.learn.td_lambda import TDLambda
 from src.rl.learn.traces import TraceLearner
 
@@ -15,6 +16,7 @@ __all__ = [
     "OneStepActorCritic",
     "TDLambda",
     "SARSALambda",
+    "SearchBatchLearner",
     "DQN",
     "ProximalPolicyOptimization",
     "AdvantageEstimate",
