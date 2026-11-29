@@ -272,7 +272,7 @@ workflows can share game mechanics and observation/action encoding without
 inheriting the online trainer's one-step update schedule. Give each new method
 its own analytical target/loss tests and boundary tests before assessing win rates.
 
-To compare a trained DQN model against the uniform-random player from both seats:
+To compare any trained model against the uniform-random player from both seats:
 
 ```bash
 uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20
