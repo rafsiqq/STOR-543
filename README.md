@@ -343,6 +343,31 @@ environment from the learner's view. Those episodes log `result_vs_opponent`
 (+1 win, 0 draw, -1 loss). Opponent choices draw from the trainer's seeded
 generator, so resuming continues exactly.
 
+### Reward shaping
+
+Wins and losses arrive only at the end of a game, so early training has little
+to learn from. `shaping_kwargs` adds potential-based shaping to an online
+training config:
+
+```yaml
+shaping_kwargs:
+  scale: 0.3
+```
+
+A position's potential is `scale * tanh(own line strength - opponent line strength)`
+from the learner's perspective, and zero at terminal states. Line strength sums,
+over every line of six that the other player has not entered, a weight that
+grows fourfold per stone. Each transition's reward gains
+`discount ** decision_steps * potential(next) - potential(current)`.
+
+Because the bonus is a difference of potentials, it telescopes over a game to
+minus the starting potential and cannot be accumulated by repeating a pattern;
+with a discount of one it leaves the optimal policy unchanged. It rewards
+extending a line and blocking an opponent's line at the moment they happen.
+Keep `scale` well below the win reward of one. Shaped runs are not directly
+comparable with unshaped runs, so label them. Logged `episode_reward` values are
+always the unshaped game results.
+
 ### Model architectures
 
 Every algorithm can train on any compatible network. Add `model_kwargs` to a

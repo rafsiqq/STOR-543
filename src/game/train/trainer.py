@@ -8,7 +8,7 @@ import torch
 from src.game.agent import GameAgent, LearnerSeatAdapter, MixedOpponentAgent, TacticalAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.environment import GameEnvironment
-from src.game.learn import GameTransitionEncoder
+from src.game.learn import GameTransitionEncoder, ShapedTransitionEncoder
 from src.game.models import build_model, model_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
@@ -31,6 +31,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         model_kwargs: dict | None = None,
         environment_kwargs: dict | None = None,
         opponent_kwargs: dict | None = None,
+        shaping_kwargs: dict | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
@@ -89,6 +90,10 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         self.environment_kwargs = dict(environment_kwargs or {})
         environment = GameEnvironment(**self.environment_kwargs, generator=generator)
         self.opponent_kwargs = dict(opponent_kwargs or {})
+        self.shaping_kwargs = dict(shaping_kwargs or {})
+        transition_encoder = GameTransitionEncoder()
+        if self.shaping_kwargs:
+            transition_encoder = ShapedTransitionEncoder(**self.shaping_kwargs, discount=learner.discount)
         adapter = GameTrajectoryAdapter()
         if self.opponent_kwargs:
             options = dict(self.opponent_kwargs)
@@ -101,7 +106,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             save_path,
             collector=GameCollector(agent, environment),
             adapter=adapter,
-            encode_transition=GameTransitionEncoder().encode,
+            encode_transition=transition_encoder.encode,
             learner=learner,
             reward_metrics=self._reward_metrics,
             checkpoint_interval=checkpoint_interval,
@@ -139,7 +144,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "epsilon_decay": self.epsilon_decay,
         } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {}) | (
             {"opponent": self.opponent_kwargs} if self.opponent_kwargs else {}
-        )
+        ) | ({"shaping": self.shaping_kwargs} if self.shaping_kwargs else {})
 
     def _strategy_state(self) -> dict:
         strategy = self.collector.agent.strategy
