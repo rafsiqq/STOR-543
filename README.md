@@ -180,8 +180,9 @@ Checkpoints are saved every `checkpoint_interval` episodes (default 100) and at
 the end of `train_multiple()`. They include model/optimizer state, completed episode
 and update counts, RNG state, exploration state, learner temporal state, and logs.
 DQN checkpoints also include the target network and the full replay buffer for
-resume continuity. At the example capacity of 50,000, replay data is roughly
-150 MB per checkpoint.
+resume continuity. The example capacity of 25,000 is roughly 75 MiB per checkpoint,
+below GitHub's 100 MiB regular Git file-size limit. The replay capacity, rather than
+the episode count, bounds replay storage.
 Set `resume: true` to continue an existing checkpoint; `num_episodes` means that
 many **additional** episodes. Existing Torch checkpoints are never overwritten by
 an accidental fresh run. Resume is supported between episodes, not mid-episode.

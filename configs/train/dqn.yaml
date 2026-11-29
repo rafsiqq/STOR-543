@@ -1,5 +1,5 @@
 save_path: runs/dqn
-num_episodes: 5000
+num_episodes: 1000
 algorithm: dqn
 device: cpu
 seed: 1
@@ -13,7 +13,7 @@ learner_kwargs:
   discount: 0.99
   learning_rate: 0.001
   batch_size: 32
-  buffer_capacity: 50000
+  buffer_capacity: 25000
   warmup_transitions: 2000
   update_every: 4
   target_update_interval: 500
