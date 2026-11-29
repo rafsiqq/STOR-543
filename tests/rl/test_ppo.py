@@ -217,12 +217,6 @@ def test_trainer_checkpoint_resume_matches_uninterrupted_training(tmp_path, scri
 
 
 def test_value_warmup_leaves_the_policy_untouched_until_it_ends():
-    from src.game.agent import GameAgent
-    from src.game.collect import GameCollector, GameTrajectoryAdapter
-    from src.game.learn import GameTransitionEncoder
-    from src.game.models import build_model
-    from src.rl.agent.selection import PolicySampling
-
     torch.manual_seed(0)
     model = build_model("ppo")
     collector = GameCollector(GameAgent(model, PolicySampling(), generator=torch.Generator().manual_seed(0)))

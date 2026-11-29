@@ -18,7 +18,7 @@ from src.game.elements import GameState
 from src.game.environment import GameEnvironment
 from src.game.models import GameLinearModel
 from src.game.train import GameTrainer
-from src.rl.agent.selection import UniformRandom
+from src.rl.agent.selection import PolicySampling, UniformRandom
 
 
 def board_with(mine=(), theirs=()):
@@ -220,7 +220,6 @@ def test_browser_route_plays_tactical_moves_for_both_colours(tmp_path):
 def mixed(**options):
     model = GameLinearModel(policy=True, value=True)
     generator = torch.Generator().manual_seed(0)
-    from src.rl.agent.selection import PolicySampling
     agent = GameAgent(model, PolicySampling(), generator=generator)
     return MixedOpponentAgent(agent, TacticalAgent(generator=generator), **options)
 
