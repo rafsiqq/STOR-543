@@ -15,6 +15,29 @@ from src.game.train import GameSelfPlayTrainer, GameTrainer
 from src.rl.experience import Decision
 
 
+@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("algorithm", ["dqn", "sarsa", "sarsa_lambda", "actor_critic", "alphazero"])
+def test_routes_reconstruct_saved_architecture_without_current_yaml(tmp_path, monkeypatch, family, algorithm):
+    run_dir = tmp_path / "run"
+    trainer_type = GameSelfPlayTrainer if algorithm == "alphazero" else GameTrainer
+    trainer = trainer_type(str(run_dir), algorithm, model=family, plot_metrics=False)
+    trainer.save_results()
+    directory = tmp_path / "routes"
+    directory.mkdir()
+    config = {
+        "id": "saved", "name": "Saved model", "algorithm": algorithm,
+        "run_dir": str(run_dir), "board_sizes": [BOARD_SIZE],
+    }
+    if algorithm == "alphazero":
+        config["max_simulations"] = 1
+    (directory / "saved.yaml").write_text(yaml.safe_dump(config))
+    monkeypatch.setattr("src.game.models.construction.load_backbone_config", lambda family: pytest.fail("read YAML"))
+    method = load_methods(directory)["saved"]
+    payload = position()
+    action = method.suggest(payload["board"], payload["current_player"])
+    assert 0 <= action < BOARD_SIZE ** 2
+
+
 @pytest.fixture
 def configured_routes(tmp_path):
     directory = tmp_path / 'routes'
@@ -24,7 +47,7 @@ def configured_routes(tmp_path):
         ('sarsa_lambda', 'sarsa_lambda'), ('dqn', 'dqn'),
     ]:
         run_dir = tmp_path / id
-        trainer = GameTrainer(str(run_dir), algorithm, plot_metrics=False)
+        trainer = GameTrainer(str(run_dir), algorithm, model="feedforward", plot_metrics=False)
         with torch.no_grad():
             for parameter in trainer.learner.model.parameters():
                 parameter.zero_()
@@ -136,11 +159,11 @@ def test_checkpoint_errors_skip_the_route_and_report_config_path(configured_rout
         path.unlink()
     elif failure == 'shape':
         checkpoint = torch.load(path, weights_only=True)
-        checkpoint['learner']['model']['q_head.weight'] = torch.zeros(1, 1)
+        checkpoint['learner']['model']['models.action_value.head.weight'] = torch.zeros(1, 1)
         torch.save(checkpoint, path)
     elif failure == 'nan':
         checkpoint = torch.load(path, weights_only=True)
-        checkpoint['learner']['model']['q_head.weight'].fill_(float('nan'))
+        checkpoint['learner']['model']['models.action_value.head.weight'].fill_(float('nan'))
         torch.save(checkpoint, path)
     else:
         path.write_bytes(b'not a Torch checkpoint')
@@ -179,7 +202,7 @@ def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
         run_dir = tmp_path / config['run_dir']
         assert run_dir.is_relative_to(tmp_path)
         trainer_type = GameSelfPlayTrainer if config['algorithm'] == 'alphazero' else GameTrainer
-        trainer = trainer_type(str(run_dir), config['algorithm'], plot_metrics=False)
+        trainer = trainer_type(str(run_dir), config['algorithm'], model="feedforward", plot_metrics=False)
         trainer.save_results()
     monkeypatch.setattr('src.display.methods.PROJECT_ROOT', tmp_path)
     working_dir = tmp_path / 'elsewhere'
@@ -198,8 +221,8 @@ def test_repository_configs_resolve_relative_run_dirs(monkeypatch, tmp_path):
 def test_sarsa_lambda_route_uses_greedy_learned_q_values(configured_routes, player):
     path = configured_routes.parent / 'sarsa_lambda' / 'checkpoint.pt'
     checkpoint = torch.load(path, weights_only=True)
-    checkpoint['learner']['model']['q_head.bias'][0] = 100
-    checkpoint['learner']['model']['q_head.bias'][8] = 10
+    checkpoint['learner']['model']['models.action_value.head.bias'][0] = 100
+    checkpoint['learner']['model']['models.action_value.head.bias'][8] = 10
     torch.save(checkpoint, path)
     payload = position(player)
     payload['board'][0][0] = 1
@@ -214,7 +237,7 @@ def test_sarsa_lambda_route_uses_greedy_learned_q_values(configured_routes, play
 
 def test_sarsa_lambda_route_skips_a_value_only_td_checkpoint(configured_routes, capsys):
     run = configured_routes.parent / 'value_only'
-    trainer = GameTrainer(str(run), 'td_lambda', plot_metrics=False)
+    trainer = GameTrainer(str(run), 'td_lambda', model="feedforward", plot_metrics=False)
     trainer.save_results()
     path = configured_routes / 'sarsa_lambda.yaml'
     config = yaml.safe_load(path.read_text())
@@ -228,14 +251,14 @@ def test_sarsa_lambda_route_skips_a_value_only_td_checkpoint(configured_routes, 
 def configured_search_route(tmp_path):
     run_dir = tmp_path / 'run'
     trainer = GameSelfPlayTrainer(
-        str(run_dir), seed=543, batch_size=4,
+        str(run_dir), model="feedforward", seed=543, batch_size=4,
         search_kwargs={'max_simulations': 1}, replay_kwargs={'capacity': 8},
     )
     with torch.no_grad():
         for parameter in trainer.learner.model.parameters():
             parameter.zero_()
-        trainer.learner.model.policy_head.bias[0] = 100
-        trainer.learner.model.policy_head.bias[8] = 10
+        trainer.learner.model.models["policy"].head.bias[0] = 100
+        trainer.learner.model.models["policy"].head.bias[8] = 10
     trainer.save_results()
     directory = tmp_path / 'routes'
     directory.mkdir()
@@ -314,7 +337,8 @@ def test_search_routes_reject_invalid_simulation_budgets(configured_search_route
 def test_dqn_route_returns_greedy_legal_move(configured_routes):
     path = configured_routes.parent / 'dqn' / 'checkpoint.pt'
     checkpoint = torch.load(path, weights_only=True)
-    checkpoint['learner']['model']['output.bias'][0] = 100
+    checkpoint['learner']['model']['models.action_value.head.bias'][0] = 100
+    checkpoint['learner']['model']['models.action_value.head.bias'][1] = 10
     torch.save(checkpoint, path)
     payload = position()
     payload['board'][0][0] = 1

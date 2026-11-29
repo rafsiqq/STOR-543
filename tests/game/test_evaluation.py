@@ -9,8 +9,8 @@ from scripts.evaluate import evaluate
 from src.game.train import GameTrainer
 
 
-def make_checkpoint(path, algorithm="dqn"):
-    trainer = GameTrainer(str(path), algorithm, plot_metrics=False)
+def make_checkpoint(path, algorithm="dqn", family="feedforward"):
+    trainer = GameTrainer(str(path), algorithm, model=family, plot_metrics=False)
     with torch.no_grad():
         for parameter in trainer.learner.model.parameters():
             parameter.zero_()
@@ -18,8 +18,10 @@ def make_checkpoint(path, algorithm="dqn"):
     return trainer.checkpoint_path
 
 
-def test_evaluate_plays_from_both_seats_and_counts_results(tmp_path):
-    checkpoint = make_checkpoint(tmp_path / "dqn")
+@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+def test_evaluate_plays_from_both_seats_and_counts_results(tmp_path, family, monkeypatch):
+    checkpoint = make_checkpoint(tmp_path / "dqn", family=family)
+    monkeypatch.setattr("src.game.models.construction.load_backbone_config", lambda family: pytest.fail("read YAML"))
     results = evaluate(checkpoint, games=2, seed=5)
     assert sum(results.values()) == 2
     assert set(results) == {"wins", "draws", "losses"}

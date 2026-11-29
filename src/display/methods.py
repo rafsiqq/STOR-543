@@ -11,9 +11,9 @@ import yaml
 
 # internal
 from src.game.agent import GameAgent
-from src.game.constants import BOARD_SIZE, MODEL_IN_DIM, WIN_COUNT
+from src.game.constants import BOARD_SIZE, WIN_COUNT
 from src.game.environment import GameSimulator
-from src.game.models import build_model, model_spec
+from src.game.models import build_from_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling
@@ -53,15 +53,12 @@ class ModelMethod:
             run_dir = PROJECT_ROOT / run_dir
         checkpoint = load_checkpoint(run_dir / 'checkpoint.pt')
         metadata = checkpoint['metadata']
-        model_algorithm = 'actor_critic' if config.algorithm == 'alphazero' else config.algorithm
-        expected_spec = model_spec(model_algorithm)
         if config.algorithm == 'alphazero':
-            expected_spec |= {'observation': 'own_opponent_next_turn_v1', 'input_dim': MODEL_IN_DIM}
             if metadata['win_count'] != WIN_COUNT:
                 raise ValueError('Checkpoint game rules do not match Connect6')
-        if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != expected_spec:
-            raise ValueError('Checkpoint architecture or algorithm does not match route configuration')
-        model = build_model(model_algorithm)
+        if metadata['algorithm'] != config.algorithm:
+            raise ValueError('Checkpoint algorithm does not match route configuration')
+        model = build_from_spec(metadata['model_spec'], algorithm=config.algorithm)
         weights = checkpoint['learner']['model']
         for name, tensor in weights.items():
             if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():
