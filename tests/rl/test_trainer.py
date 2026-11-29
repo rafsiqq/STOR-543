@@ -25,7 +25,7 @@ def scripted(monkeypatch):
 
 @pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda", "sarsa_lambda"])
 def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm):
-    trainer = GameTrainer(str(tmp_path / algorithm), algorithm, seed=4, plot_metrics=False)
+    trainer = GameTrainer(str(tmp_path / algorithm), algorithm, model="feedforward", seed=4, plot_metrics=False)
     before = deepcopy(trainer.learner.model.state_dict())
     updates = []
     original = trainer.learner.update
@@ -55,12 +55,12 @@ def test_online_episode_updates_every_action_once(tmp_path, scripted, algorithm)
 @pytest.mark.parametrize("algorithm", ["sarsa", "actor_critic", "td_lambda", "sarsa_lambda"])
 def test_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, algorithm):
     output = str(tmp_path / algorithm)
-    control = GameTrainer(output, algorithm, seed=7, plot_metrics=False)
+    control = GameTrainer(output, algorithm, model="feedforward", seed=7, plot_metrics=False)
     control.run_train_episode()
     control.save_results()
     expected_random = torch.rand(4, generator=control.collector.agent.generator)
     control.run_train_episode()
-    resumed = GameTrainer(output, algorithm, seed=99, resume=True, plot_metrics=False)
+    resumed = GameTrainer(output, algorithm, model="feedforward", seed=99, resume=True, plot_metrics=False)
     assert torch.equal(torch.rand(4, generator=resumed.collector.agent.generator), expected_random)
     resumed.run_train_episode()
     assert resumed.environment_steps == control.environment_steps == 24
@@ -73,15 +73,15 @@ def test_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, al
 
 
 def test_independent_trainers_have_independent_logs(tmp_path, scripted):
-    first = GameTrainer(str(tmp_path / "first"), "sarsa", plot_metrics=False)
-    second = GameTrainer(str(tmp_path / "second"), "sarsa", plot_metrics=False)
+    first = GameTrainer(str(tmp_path / "first"), "sarsa", model="feedforward", plot_metrics=False)
+    second = GameTrainer(str(tmp_path / "second"), "sarsa", model="feedforward", plot_metrics=False)
     first.run_train_episode()
     assert first.logger.state_dict()["data"]
     assert second.logger.state_dict()["data"] == {}
 
 
 def test_checkpoint_requires_episode_boundary(tmp_path, scripted, monkeypatch):
-    trainer = GameTrainer(str(tmp_path), "sarsa", plot_metrics=False)
+    trainer = GameTrainer(str(tmp_path), "sarsa", model="feedforward", plot_metrics=False)
     original = trainer.learner.update
     def update(sample):
         with pytest.raises(RuntimeError, match="between episodes"):
@@ -94,7 +94,7 @@ def test_checkpoint_requires_episode_boundary(tmp_path, scripted, monkeypatch):
 def test_dqn_replay_stores_each_transition_once_and_persists_across_episodes(tmp_path, scripted):
     trainer = GameTrainer(
         str(tmp_path / "dqn"),
-        "dqn",
+        "dqn", model="feedforward",
         seed=3,
         plot_metrics=False,
         strategy_kwargs={"epsilon": 1.0},
@@ -129,12 +129,12 @@ def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted
             "target_update_interval": 3,
         },
     }
-    control = GameTrainer(output, "dqn", **options)
+    control = GameTrainer(output, "dqn", model="feedforward", **options)
     control.run_train_episode()
     control.save_results()
     control.run_train_episode()
 
-    resumed = GameTrainer(output, "dqn", **{**options, "seed": 99, "resume": True})
+    resumed = GameTrainer(output, "dqn", model="feedforward", **{**options, "seed": 99, "resume": True})
     resumed.run_train_episode()
     assert resumed.learner_updates == control.learner_updates
     assert resumed.learner._stored == control.learner._stored
@@ -160,7 +160,7 @@ def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted
 
 @pytest.mark.parametrize("algorithm,budget", [("td_lambda", 2), ("sarsa_lambda", 3)])
 def test_collection_cutoff_preserves_a_players_pending_trace(tmp_path, scripted, algorithm, budget):
-    trainer = GameTrainer(str(tmp_path), algorithm, seed=7, plot_metrics=False)
+    trainer = GameTrainer(str(tmp_path), algorithm, model="feedforward", seed=7, plot_metrics=False)
     trainer.collector.reset()
     trainer.collector.collect_trajectory(lambda steps, state: steps >= budget)
     for transition in trainer.collector.get_trajectory(trainer.adapter):

@@ -8,7 +8,7 @@ import torch
 from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.learn import GameTransitionEncoder
-from src.game.models import build_model, model_spec
+from src.game.models import build_from_spec, model_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
@@ -21,6 +21,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         save_path: str,
         algorithm: str,
         *,
+        model: str,
         device: str = "cpu",
         seed: int | None = None,
         learner_kwargs: dict | None = None,
@@ -31,7 +32,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         checkpoint_interval: int = 100,
         plot_metrics: bool = True,
     ):
-        model_spec(algorithm)
+        spec = model_spec(algorithm, model)
         if not 0 <= epsilon_min <= 1 or not 0 < epsilon_decay <= 1:
             raise ValueError("Invalid epsilon schedule")
         if seed is not None and type(seed) is not int:
@@ -43,7 +44,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             raise ValueError("Legacy NumPy run; choose a new save_path for Torch training")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model(algorithm, device=device)
+        model = build_from_spec(spec, algorithm=algorithm, device=device)
         strategy_type = {
             "sarsa": EpsilonGreedy,
             "sarsa_lambda": EpsilonGreedy,
@@ -106,7 +107,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
     def _checkpoint_metadata(self) -> dict:
         return {
             "algorithm": self.algorithm,
-            "model_spec": model_spec(self.algorithm),
+            "model_spec": self.learner.model.spec,
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
         }

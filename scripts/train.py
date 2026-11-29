@@ -22,13 +22,15 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         raise ValueError("save_path must be a nonempty string")
     if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "alphazero"):
         raise ValueError("algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', or 'alphazero'")
+    if config.get("model") not in ("cnn", "feedforward"):
+        raise ValueError("model must be 'cnn' or 'feedforward'")
     allowed = {
-        "save_path", "algorithm", "device", "seed", "learner_kwargs", "strategy_kwargs",
+        "save_path", "algorithm", "model", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
     }
     if config["algorithm"] == "alphazero":
         allowed = {
-            "save_path", "algorithm", "device", "seed", "learner_kwargs", "search_kwargs",
+            "save_path", "algorithm", "model", "device", "seed", "learner_kwargs", "search_kwargs",
             "replay_kwargs", "reference_player", "games_per_round", "updates_per_round",
             "batch_size", "resume", "checkpoint_interval", "plot_metrics",
         }

@@ -1,3 +1,4 @@
+model: feedforward
 save_path: runs/sarsa_lambda
 num_episodes: 1000
 algorithm: sarsa_lambda
