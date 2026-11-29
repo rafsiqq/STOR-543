@@ -265,7 +265,28 @@ def test_move_share_follows_the_smoothed_result_and_ignores_lucky_streaks():
     assert restored.state_dict() == agent.state_dict()
 
 
+def test_share_floor_rises_with_run_progress_and_performance_can_exceed_it():
+    options = {"rate": 1.0, "move_share": 0.1, "share_floor": 0.5, "share_floor_episodes": 40, "share_gain": 0.05, "share_smoothing": 0.5}
+    losing = mixed(**options)
+    shares = []
+    for _ in range(60):
+        losing.start_episode()
+        losing.record_result(-1)
+        shares.append(losing.move_share)
+    assert shares[0] == pytest.approx(0.11) and shares[19] == pytest.approx(0.3)
+    assert shares[39:] == [pytest.approx(0.5)] * 21
+    winning = mixed(**options)
+    for _ in range(20):
+        winning.start_episode()
+        winning.record_result(1)
+    assert winning.move_share > shares[19]
+    restored = mixed(**options)
+    restored.load_state_dict(losing.state_dict())
+    assert restored.state_dict() == losing.state_dict() and restored.episodes == 60
+
+
 @pytest.mark.parametrize("options", [
+    {"share_floor": 1.5}, {"share_floor": 0.5, "max_move_share": 0.3, "move_share": 0.1}, {"share_floor_episodes": 0},
     {"move_share": 1.5}, {"move_share": 0.5, "max_move_share": 0.2}, {"share_gain": -0.1},
     {"share_smoothing": 0.0}, {"share_target": 2.0}, {"max_move_share": 0.0, "move_share": 0.0},
 ])

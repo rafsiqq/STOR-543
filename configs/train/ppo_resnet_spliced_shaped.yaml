@@ -19,6 +19,8 @@ opponent_kwargs:
   share_gain: 0.01
   share_smoothing: 0.02
   share_target: -0.2
+  share_floor: 0.9
+  share_floor_episodes: 5500
 learner_kwargs:
   discount: 0.99
   trace_lambda: 0.95

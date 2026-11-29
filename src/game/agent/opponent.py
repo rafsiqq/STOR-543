@@ -31,6 +31,8 @@ class MixedOpponentAgent(Agent):
         share_gain: float = 0.0,
         share_smoothing: float = 0.02,
         share_target: float = 0.0,
+        share_floor: float = 0.0,
+        share_floor_episodes: int = 1,
     ):
         if isinstance(rate, bool) or not 0.0 < rate <= 1.0:
             raise ValueError("Opponent rate must be greater than 0 and at most 1")
@@ -45,6 +47,14 @@ class MixedOpponentAgent(Agent):
         self.rate = rate
         self.move_share = move_share
         self.max_move_share = max_move_share
+        if not 0.0 <= share_floor <= max_move_share:
+            raise ValueError("share_floor must lie between 0 and max_move_share")
+        if type(share_floor_episodes) is not int or share_floor_episodes < 1:
+            raise ValueError("share_floor_episodes must be a positive integer")
+        self.initial_share = move_share
+        self.share_floor = share_floor
+        self.share_floor_episodes = share_floor_episodes
+        self.episodes = 0
         self.share_gain = share_gain
         self.share_smoothing = share_smoothing
         self.share_target = share_target
@@ -67,6 +77,10 @@ class MixedOpponentAgent(Agent):
         device = self.generator.device if self.generator is not None else "cpu"
         uses_opponent, plays_first = torch.rand(2, generator=self.generator, device=device).tolist()
         self.opponent_seat = None if uses_opponent >= self.rate else 1 if plays_first < 0.5 else 2
+        self.episodes += 1
+        progress = min(1.0, self.episodes / self.share_floor_episodes)
+        floor = self.initial_share + progress * (self.share_floor - self.initial_share)
+        self.move_share = max(self.move_share, floor)
 
     def act(self, state: GameState, *, mode: ActMode = "collect") -> Decision:
         if state.get_player_index() != self.opponent_seat:
@@ -80,11 +94,12 @@ class MixedOpponentAgent(Agent):
         self.move_share = min(self.max_move_share, self.move_share + self.share_gain * lead)
 
     def state_dict(self) -> dict:
-        return {"move_share": self.move_share, "smoothed_result": self.smoothed_result}
+        return {"move_share": self.move_share, "smoothed_result": self.smoothed_result, "episodes": self.episodes}
 
     def load_state_dict(self, state: dict):
         self.move_share = state["move_share"]
         self.smoothed_result = state["smoothed_result"]
+        self.episodes = state.get("episodes", 0)
 
     def _uniform(self) -> float:
         device = self.generator.device if self.generator is not None else "cpu"

@@ -358,11 +358,17 @@ opponent_kwargs:
   share_gain: 0.01
   share_smoothing: 0.02
   share_target: -0.2
+  share_floor: 0.9
+  share_floor_episodes: 5500
 ```
 
-The trainer keeps an exponential moving average of `result_vs_opponent`,
+`move_share` is the larger of two values: a floor set by progress through the
+run and a share earned by results. The floor rises linearly from `move_share`
+to `share_floor` over the first `share_floor_episodes` episodes, so the
+opponent gets harder even if the learner stalls. For the earned share, the
+trainer keeps an exponential moving average of `result_vs_opponent`,
 starting at -1 and moving `share_smoothing` of the way to each new result. After
-every opponent episode, `move_share` rises by `share_gain` times the amount by
+every opponent episode, the earned share rises by `share_gain` times the amount by
 which that average exceeds `share_target`. A short lucky streak barely moves
 the average, a sustained lead raises the share faster the larger it is, and the
 share never falls. `opponent_move_share` and `smoothed_result_vs_opponent` are

@@ -101,7 +101,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
                 raise ValueError("opponent_kwargs type must be 'tactical'")
             mixing = {
                 name: options.pop(name)
-                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target")
+                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target", "share_floor", "share_floor_episodes")
                 if name in options
             }
             agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), **mixing)
