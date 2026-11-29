@@ -11,9 +11,13 @@ import yaml
 
 # internal
 from src.game.agent import GameAgent
-from src.game.constants import BOARD_SIZE
+from src.game.constants import BOARD_SIZE, MODEL_IN_DIM, WIN_COUNT
+from src.game.environment import GameSimulator
 from src.game.models import build_model, model_spec
+from src.game.plan.mcts_adapter import Connect6MCTSAdapter
+from src.rl.agent.search_agent import SearchAgent
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling
+from src.rl.plan.mcts import MCTSConfig, MonteCarloTreeSearch
 from src.rl.train.checkpoint import load_checkpoint
 from src.game.elements import GameState
 
@@ -28,13 +32,16 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
+    max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
     @model_validator(mode='after')
     def validate_model_board_size(self):
         if self.board_sizes != [BOARD_SIZE]:
             raise ValueError(f'The current model architecture requires board_sizes: [{BOARD_SIZE}]')
+        if self.max_simulations is not None and self.algorithm != 'alphazero':
+            raise ValueError('max_simulations is only supported for alphazero routes')
         return self
 
 
@@ -46,9 +53,15 @@ class ModelMethod:
             run_dir = PROJECT_ROOT / run_dir
         checkpoint = load_checkpoint(run_dir / 'checkpoint.pt')
         metadata = checkpoint['metadata']
-        if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != model_spec(config.algorithm):
+        model_algorithm = 'actor_critic' if config.algorithm == 'alphazero' else config.algorithm
+        expected_spec = model_spec(model_algorithm)
+        if config.algorithm == 'alphazero':
+            expected_spec |= {'observation': 'own_opponent_next_turn_v1', 'input_dim': MODEL_IN_DIM}
+            if metadata['win_count'] != WIN_COUNT:
+                raise ValueError('Checkpoint game rules do not match Connect6')
+        if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != expected_spec:
             raise ValueError('Checkpoint architecture or algorithm does not match route configuration')
-        model = build_model(config.algorithm)
+        model = build_model(model_algorithm)
         weights = checkpoint['learner']['model']
         for name, tensor in weights.items():
             if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():
@@ -61,8 +74,18 @@ class ModelMethod:
             'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
             'dqn': EpsilonGreedy(epsilon=0.0),
         }
-        strategy = strategies[config.algorithm]
-        self.agent = GameAgent(model, strategy)
+        if config.algorithm == 'alphazero':
+            reference_player = metadata['reference_player']
+            if type(reference_player) is not int or reference_player not in (1, 2):
+                raise ValueError('Checkpoint reference player must be 1 or 2')
+            simulations = config.max_simulations if config.max_simulations is not None else metadata['search']['max_simulations']
+            if type(simulations) is not int or simulations < 1:
+                raise ValueError('MCTS simulations must be a positive integer')
+            adapter = Connect6MCTSAdapter(reference_player, model)
+            search = MonteCarloTreeSearch(MCTSConfig(simulations), GameSimulator(), adapter)
+            self.agent = SearchAgent(search)
+        else:
+            self.agent = GameAgent(model, strategies[config.algorithm])
         self._lock = Lock()
 
     def metadata(self) -> dict:

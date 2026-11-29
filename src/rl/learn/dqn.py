@@ -10,7 +10,7 @@ from torch import Tensor, nn
 from torch.optim import Adam, Optimizer
 
 # internal
-from src.rl.experience import LearningTransition, ReplayBuffer
+from src.rl.experience import LearningTransition, TransitionReplayBuffer
 from src.rl.learn.learner import Learner
 from src.rl.models import Prediction
 
@@ -63,7 +63,7 @@ class DQN(Learner):
         self.target_model = deepcopy(model)
         self.target_model.requires_grad_(False)
         self.target_model.eval()
-        self.replay = ReplayBuffer(buffer_capacity)
+        self.replay = TransitionReplayBuffer(buffer_capacity)
         self.sampler = torch.Generator(device="cpu")
         if seed is None:
             self.sampler.seed()
