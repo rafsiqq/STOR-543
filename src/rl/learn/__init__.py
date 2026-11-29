@@ -1,4 +1,5 @@
 from src.rl.learn.actor_critic import OneStepActorCritic
+from src.rl.learn.dqn import DQN
 from src.rl.learn.learner import Learner
 from src.rl.learn.sarsa import OneStepSARSA
 from src.rl.learn.sarsa_lambda import SARSALambda
@@ -12,4 +13,5 @@ __all__ = [
     "OneStepActorCritic",
     "TDLambda",
     "SARSALambda",
+    "DQN",
 ]

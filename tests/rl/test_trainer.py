@@ -91,6 +91,73 @@ def test_checkpoint_requires_episode_boundary(tmp_path, scripted, monkeypatch):
     trainer.run_train_episode()
 
 
+def test_dqn_replay_stores_each_transition_once_and_persists_across_episodes(tmp_path, scripted):
+    trainer = GameTrainer(
+        str(tmp_path / "dqn"),
+        "dqn",
+        seed=3,
+        plot_metrics=False,
+        strategy_kwargs={"epsilon": 1.0},
+        learner_kwargs={
+            "batch_size": 1,
+            "warmup_transitions": 2,
+            "buffer_capacity": 32,
+            "update_every": 4,
+            "target_update_interval": 3,
+        },
+    )
+    trainer.run_train_episode()
+    assert len(trainer.learner.replay) == 12
+    assert trainer.learner._stored == 12
+    assert trainer.learner_updates == 3
+    trainer.run_train_episode()
+    assert len(trainer.learner.replay) == 24
+    assert trainer.learner._stored == 24
+
+
+def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted):
+    output = str(tmp_path / "dqn-resume")
+    options = {
+        "seed": 7,
+        "plot_metrics": False,
+        "strategy_kwargs": {"epsilon": 1.0},
+        "learner_kwargs": {
+            "batch_size": 2,
+            "warmup_transitions": 2,
+            "buffer_capacity": 32,
+            "update_every": 2,
+            "target_update_interval": 3,
+        },
+    }
+    control = GameTrainer(output, "dqn", **options)
+    control.run_train_episode()
+    control.save_results()
+    control.run_train_episode()
+
+    resumed = GameTrainer(output, "dqn", **{**options, "seed": 99, "resume": True})
+    resumed.run_train_episode()
+    assert resumed.learner_updates == control.learner_updates
+    assert resumed.learner._stored == control.learner._stored
+    assert resumed.learner._gradient_steps == control.learner._gradient_steps
+    assert torch.equal(resumed.learner.sampler.get_state(), control.learner.sampler.get_state())
+    assert resumed.collector.agent.strategy.epsilon == control.collector.agent.strategy.epsilon
+    assert resumed.logger.state_dict() == control.logger.state_dict()
+    for model_a, model_b in (
+        (resumed.learner.model, control.learner.model),
+        (resumed.learner.target_model, control.learner.target_model),
+    ):
+        for name, value in model_a.state_dict().items():
+            torch.testing.assert_close(value, model_b.state_dict()[name], rtol=0, atol=0)
+    restored_replay = resumed.learner.replay.state_dict()
+    control_replay = control.learner.replay.state_dict()
+    assert restored_replay["position"] == control_replay["position"]
+    assert restored_replay["size"] == control_replay["size"]
+    for name in restored_replay["storage"]:
+        assert torch.equal(
+            restored_replay["storage"][name], control_replay["storage"][name]
+        )
+
+
 @pytest.mark.parametrize("algorithm,budget", [("td_lambda", 2), ("sarsa_lambda", 3)])
 def test_collection_cutoff_preserves_a_players_pending_trace(tmp_path, scripted, algorithm, budget):
     trainer = GameTrainer(str(tmp_path), algorithm, seed=7, plot_metrics=False)

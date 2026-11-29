@@ -12,13 +12,14 @@ from src.game.agent import GameAgent
 from src.game.elements import GameAction
 from src.game.train import GameTrainer
 from src.rl.experience import Decision
-from src.rl.learn import OneStepActorCritic, OneStepSARSA, SARSALambda
+from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda
 
 
 @pytest.mark.parametrize("filename,learner", [
     ("one_step_actor_critic.yaml", OneStepActorCritic),
     ("one_step_td_action_value.yaml", OneStepSARSA),
     ("sarsa_lambda.yaml", SARSALambda),
+    ("dqn.yaml", DQN),
 ])
 def test_example_configs_construct_expected_components(tmp_path, filename, learner):
     config_path = Path(__file__).resolve().parents[2] / "configs" / "train" / filename
@@ -69,6 +70,19 @@ def test_cli_reports_missing_file(capsys, tmp_path):
 def test_unknown_constructor_options_rejected(tmp_path, options):
     with pytest.raises(TypeError):
         GameTrainer(str(tmp_path), "sarsa", **options)
+
+
+def test_dqn_sampler_seed_is_independent_and_conflicts_are_rejected(tmp_path):
+    trainer = GameTrainer(str(tmp_path / "seeded"), "dqn", seed=4, plot_metrics=False)
+    expected = torch.Generator(device="cpu").manual_seed(5)
+    assert torch.equal(trainer.learner.sampler.get_state(), expected.get_state())
+    with pytest.raises(TypeError, match="seed"):
+        GameTrainer(
+            str(tmp_path / "duplicate-seed"),
+            "dqn",
+            seed=4,
+            learner_kwargs={"seed": 9},
+        )
 
 
 @pytest.mark.parametrize("algorithm", ["actor_critic", "sarsa", "td_lambda", "sarsa_lambda"])

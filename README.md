@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, or `sarsa_lambda`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, or `dqn`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -106,10 +106,10 @@ checkpoints are incompatible with the new observation and Q-head architecture;
 start fresh Torch runs. Existing NumPy run directories are left intact.
 
 Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` are
-reserved. The linear model requires the configured `BOARD_SIZE` (currently 13),
+reserved. Trained models require the configured `BOARD_SIZE` (currently 13),
 while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking for actor-critic, SARSA, and SARSA(lambda).
+greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), and DQN.
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
@@ -121,13 +121,24 @@ Run from the repository root:
 uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
+uv run python -m scripts.train configs/train/dqn.yaml
 ```
 
 The first config trains actor-critic; the second trains one-step SARSA. The third
 trains SARSA(lambda) with accumulating eligibility traces and epsilon-greedy
-action selection. All use
+action selection. The fourth trains a convolutional DQN with epsilon-greedy
+online collection, replay, and a hard-synced target network. All use
 player-relative own-piece/opponent-piece observations, with no empty fraction.
 Policy logits and Q values follow row-major board indices.
+
+DQN treats each stone placement as one decision. Its initial CPU settings are in
+`configs/train/dqn.yaml`; replay warmup starts at 2,000 transitions, then one
+minibatch update runs every four newly stored transitions. The target network
+syncs every 500 gradient steps. Tune these values only after measuring runtime.
+For each sampled transition, DQN uses
+`target = reward + discount ** decision_steps * max_legal_target_q`; terminal
+and non-bootstrapped truncated rows use reward alone. It uses Huber loss and
+stores replay in checkpoints for resume continuity.
 
 ```yaml
 save_path: runs/torch_sarsa
@@ -153,6 +164,13 @@ options fail explicitly. SARSA epsilon decays once per completed episode under
 the trainer's schedule. Discounting advances once per player decision, including
 each placement within a two-stone turn.
 
+The observation encoder's two `next_turn` flags currently use
+`(stones // 2) % 2`, while the game turn rule is `((stones - 1) // 2) % 2`.
+Consequently, the flags are inverted when the stone count is even. This behavior
+is intentionally preserved so existing checkpoints keep their meaning. Any
+future correction must use a new observation-spec name rather than silently
+changing `own_opponent_v1`.
+
 The online trainer collects one stone at a time, adapts per-player transitions,
 encodes them, and updates the learner. SARSA waits for the actual next action;
 actor-critic does not. Both players receive terminal credit. Other collection and
@@ -161,6 +179,10 @@ fitting schedules can use the same collector, models, and decision interface.
 Checkpoints are saved every `checkpoint_interval` episodes (default 100) and at
 the end of `train_multiple()`. They include model/optimizer state, completed episode
 and update counts, RNG state, exploration state, learner temporal state, and logs.
+DQN checkpoints also include the target network and the full replay buffer for
+resume continuity. The example capacity of 25,000 is roughly 75 MiB per checkpoint,
+below GitHub's 100 MiB regular Git file-size limit. The replay capacity, rather than
+the episode count, bounds replay storage.
 Set `resume: true` to continue an existing checkpoint; `num_episodes` means that
 many **additional** episodes. Existing Torch checkpoints are never overwritten by
 an accidental fresh run. Resume is supported between episodes, not mid-episode.
@@ -229,3 +251,9 @@ branchable simulation, and explicit player perspectives in its backups. These
 workflows can share game mechanics and observation/action encoding without
 inheriting the online trainer's one-step update schedule. Give each new method
 its own analytical target/loss tests and boundary tests before assessing win rates.
+
+To compare a trained DQN model against the uniform-random player from both seats:
+
+```bash
+uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20
+```

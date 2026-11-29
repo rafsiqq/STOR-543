@@ -21,3 +21,4 @@ class LearningTransition:
     legal_mask: Tensor
     next_action_index: int | None = None
     decision_steps: int = 1
+    next_legal_mask: Tensor | None = None

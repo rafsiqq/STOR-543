@@ -5,14 +5,16 @@ from types import SimpleNamespace
 # external
 import numpy as np
 import pytest
+import torch
 
 # internal
-from src.game.constants import DRAW_REWARD, LOSS_REWARD, WIN_REWARD
+from src.game.constants import BOARD_SIZE, DRAW_REWARD, LOSS_REWARD, WIN_REWARD
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameEnvironment
 from src.rl.collect import Collector
 from src.rl.experience import Decision
-from src.game.collect import GameTrajectoryAdapter
+from src.game.collect import GameTrajectoryAdapter, GameTransition
+from src.game.learn import GameTransitionEncoder
 
 
 @dataclass
@@ -217,3 +219,43 @@ def test_collection_cutoff_keeps_pending_player_intervals():
     assert opening.next_decision.action_taken is collector.trajectory[3].decision.action_taken
     white = next(item for item in transitions if item.decision_index == 1)
     assert white.next_decision.action_taken is collector.trajectory[2].decision.action_taken
+
+
+def test_transition_encoder_adds_next_state_legal_mask():
+    state = GameState()
+    next_board = np.zeros((BOARD_SIZE, BOARD_SIZE))
+    next_board[0, 0] = 1
+    next_state = GameState(next_board)
+    transition = GameTransition(
+        state=state,
+        decision=Decision(GameAction(1, (0, 0))),
+        reward=0.0,
+        next_state=next_state,
+        player_index=1,
+        terminated=False,
+        truncated=False,
+        environment_steps=1,
+        decision_index=0,
+    )
+    encoded = GameTransitionEncoder().encode(transition, episode_id=1)
+    expected = torch.tensor(next_state.get_legal_action_mask())
+    assert torch.equal(encoded.next_legal_mask, expected)
+
+
+def test_transition_encoder_terminal_next_mask_is_all_false():
+    state = GameState()
+    next_board = np.ones((BOARD_SIZE, BOARD_SIZE))
+    next_state = GameState(next_board)
+    transition = GameTransition(
+        state=state,
+        decision=Decision(GameAction(1, (0, 0))),
+        reward=1.0,
+        next_state=next_state,
+        player_index=1,
+        terminated=True,
+        truncated=False,
+        environment_steps=1,
+        decision_index=0,
+    )
+    encoded = GameTransitionEncoder().encode(transition, episode_id=1)
+    assert not encoded.next_legal_mask.any()
