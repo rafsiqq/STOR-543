@@ -299,6 +299,7 @@ model_kwargs:
 | `linear` | policy, value, action value | none |
 | `conv_q` | action value only | none |
 | `resnet` | policy, value, action value | `channels` (default 32), `blocks` (default 2) |
+| `restnet` | policy, value, action value | resnet options, plus `layers` (default 1), `attention_heads` (default 4) |
 
 Without `model_kwargs`, DQN uses `conv_q` and every other algorithm uses `linear`,
 so existing configs and checkpoints are unchanged. The algorithm still decides
@@ -311,6 +312,12 @@ convolution stem feeds `blocks` residual blocks. Policy and action-value heads
 are 1x1 convolutions with one output per intersection in row-major order; the
 value head ends in `tanh`. Normalization is per sample (group norm), so
 single-transition online updates and batched updates behave the same.
+
+`restnet` adds self-attention after the residual blocks. Each intersection becomes
+one token with a learned position embedding; `layers` pre-norm Transformer encoder
+layers let every intersection attend to every other, and their output is added back
+to the residual features before the same heads. `channels` must be divisible by
+`attention_heads`. Dropout is disabled so training and evaluation outputs agree.
 
 Checkpoints record the architecture and its sizes. Web routes and
 `scripts/evaluate.py` rebuild the network from the checkpoint, so route configs

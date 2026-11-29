@@ -8,6 +8,7 @@ from src.game.constants import BOARD_SIZE
 from src.game.models.conv import GameConvQModel
 from src.game.models.linear import GameLinearModel
 from src.game.models.resnet import GameResidualModel
+from src.game.models.restnet import GameResTNetModel
 
 
 HEADS = {
@@ -19,7 +20,10 @@ HEADS = {
     "ppo": ["policy", "value"],
 }
 DEFAULT_ARCHITECTURES = {"dqn": "conv_q"}
-RESNET_DEFAULTS = {"channels": 32, "blocks": 2}
+ARCHITECTURE_OPTIONS = {
+    "resnet": {"channels": 32, "blocks": 2},
+    "restnet": {"channels": 32, "blocks": 2, "layers": 1, "attention_heads": 4},
+}
 
 
 def model_spec(algorithm: str, *, architecture: str | None = None, **options) -> dict:
@@ -35,12 +39,15 @@ def model_spec(algorithm: str, *, architecture: str | None = None, **options) ->
         "observation": "own_opponent_v1",
         "heads": list(HEADS[algorithm]),
     }
-    if architecture == "resnet":
-        if unknown := options.keys() - RESNET_DEFAULTS.keys():
-            raise ValueError(f"Unknown resnet options: {sorted(unknown)}")
-        sizes = RESNET_DEFAULTS | options
+    if architecture in ARCHITECTURE_OPTIONS:
+        defaults = ARCHITECTURE_OPTIONS[architecture]
+        if unknown := options.keys() - defaults.keys():
+            raise ValueError(f"Unknown {architecture} options: {sorted(unknown)}")
+        sizes = defaults | options
         if any(type(size) is not int or size < 1 for size in sizes.values()):
-            raise ValueError("resnet channels and blocks must be positive integers")
+            raise ValueError(f"{architecture} options must be positive integers")
+        if sizes["channels"] % sizes.get("attention_heads", 1):
+            raise ValueError("channels must be divisible by attention_heads")
         return spec | sizes
     if options:
         raise ValueError(f"The {architecture} architecture takes no options")
@@ -49,14 +56,14 @@ def model_spec(algorithm: str, *, architecture: str | None = None, **options) ->
             raise ValueError("The conv_q architecture supports only action-value algorithms")
         return spec | {"channels": 32, "layers": 4}
     if architecture != "linear":
-        raise ValueError("architecture must be 'linear', 'conv_q', or 'resnet'")
+        raise ValueError("architecture must be 'linear', 'conv_q', 'resnet', or 'restnet'")
     return spec
 
 
 def spec_options(spec: dict) -> dict:
     if not isinstance(spec, dict):
         raise ValueError("Checkpoint model spec must be a mapping")
-    names = ("architecture", *RESNET_DEFAULTS) if spec.get("architecture") == "resnet" else ("architecture",)
+    names = ("architecture", *ARCHITECTURE_OPTIONS.get(spec.get("architecture"), ()))
     return {name: spec[name] for name in names if name in spec}
 
 
@@ -67,6 +74,8 @@ def build_model(
     heads = {name: name in spec["heads"] for name in ("policy", "value", "action_value")}
     if spec["architecture"] == "conv_q":
         return GameConvQModel(device=device)
-    if spec["architecture"] == "resnet":
-        return GameResidualModel(**heads, channels=spec["channels"], blocks=spec["blocks"], device=device)
+    if spec["architecture"] in ARCHITECTURE_OPTIONS:
+        model_type = GameResTNetModel if spec["architecture"] == "restnet" else GameResidualModel
+        sizes = {name: spec[name] for name in ARCHITECTURE_OPTIONS[spec["architecture"]]}
+        return model_type(**heads, **sizes, device=device)
     return GameLinearModel(**heads, device=device)

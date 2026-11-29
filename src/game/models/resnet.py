@@ -62,8 +62,11 @@ class GameResidualModel(nn.Module):
             nn.Tanh(),
         ) if value else None
 
+    def features(self, observations: Tensor) -> Tensor:
+        return self.blocks(self.stem(board_planes(observations)))
+
     def forward(self, observations: Tensor) -> Prediction:
-        features = self.blocks(self.stem(board_planes(observations)))
+        features = self.features(observations)
         return Prediction(
             policy_logits=self.policy_head(features).flatten(1) if self.policy_head is not None else None,
             values=self.value_head(features).squeeze(-1) if self.value_head is not None else None,
