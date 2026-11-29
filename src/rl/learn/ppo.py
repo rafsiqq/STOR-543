@@ -33,6 +33,7 @@ class ProximalPolicyOptimization(Learner):
         max_grad_norm: float | None = 0.5,
         normalize_advantages: bool = True,
         bootstrap_on_truncation: bool = True,
+        value_warmup_fits: int = 0,
         seed: int | None = None,
     ):
         if optimizer is None:
@@ -57,6 +58,10 @@ class ProximalPolicyOptimization(Learner):
             raise ValueError("Loss weights must be non-negative")
         if seed is not None and type(seed) is not int:
             raise ValueError("seed must be an integer or null")
+        if type(value_warmup_fits) is not int or value_warmup_fits < 0:
+            raise ValueError("value_warmup_fits must be a non-negative integer")
+        self.value_warmup_fits = value_warmup_fits
+        self._fits = 0
         self.trace_lambda = trace_lambda
         self.clip_ratio = clip_ratio
         self.epochs = epochs
@@ -130,6 +135,7 @@ class ProximalPolicyOptimization(Learner):
                     estimate.returns[batch],
                 )
                 gradient_steps += 1
+        self._fits += 1
         return {**metrics, "updated": float(gradient_steps), "rollout_size": float(len(transitions))}
 
     def policy_loss(self, log_probabilities: Tensor, old_log_probabilities: Tensor, advantages: Tensor) -> Tensor:
@@ -174,7 +180,9 @@ class ProximalPolicyOptimization(Learner):
         log_probabilities, entropy, values = self._evaluate(observations, masks, actions)
         policy_loss = self.policy_loss(log_probabilities, old_log_probabilities, advantages)
         value_loss = 0.5 * (returns - values).square().mean()
-        loss = policy_loss + self.value_loss_weight * value_loss - self.entropy_weight * entropy.mean()
+        loss = self.value_loss_weight * value_loss
+        if self._fits >= self.value_warmup_fits:
+            loss = loss + policy_loss - self.entropy_weight * entropy.mean()
         gradient_norm = self._apply_loss(loss)
         ratio = (log_probabilities.detach() - old_log_probabilities).exp()
         return {
@@ -190,6 +198,7 @@ class ProximalPolicyOptimization(Learner):
         state = super().state_dict()
         state["rollout"] = [asdict(transition) for transition in self._rollout]
         state["episodes"] = self._episodes
+        state["fits"] = self._fits
         state["sampler_state"] = self.sampler.get_state()
         return state
 
@@ -204,4 +213,5 @@ class ProximalPolicyOptimization(Learner):
             for transition in state["rollout"]
         ]
         self._episodes = state["episodes"]
+        self._fits = state.get("fits", 0)
         self.sampler.set_state(state["sampler_state"])

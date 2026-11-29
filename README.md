@@ -397,6 +397,13 @@ initial_model: runs/pretrained/ppo_resnet.pt
 
 `model_kwargs` must match the pretrained model.
 
+PPO can undo a pretrained policy quickly. For fine-tuning, use small steps
+(lower `learning_rate`, `clip_ratio`, `epochs`, and `entropy_weight`; larger
+`rollout_episodes`) and set `value_warmup_fits` in `learner_kwargs`: for that
+many rollouts PPO trains only the value loss, so advantage estimates are
+sensible before the policy starts to move. Keep `clip_fraction` in the logs
+well under 0.2.
+
 ### Reward shaping
 
 Wins and losses arrive only at the end of a game, so early training has little

@@ -214,3 +214,32 @@ def test_trainer_checkpoint_resume_matches_uninterrupted_training(tmp_path, scri
     assert resumed.logger.state_dict() == control.logger.state_dict()
     for name, value in control.learner.model.state_dict().items():
         torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)
+
+
+def test_value_warmup_leaves_the_policy_untouched_until_it_ends():
+    from src.game.agent import GameAgent
+    from src.game.collect import GameCollector, GameTrajectoryAdapter
+    from src.game.learn import GameTransitionEncoder
+    from src.game.models import build_model
+    from src.rl.agent.selection import PolicySampling
+
+    torch.manual_seed(0)
+    model = build_model("ppo")
+    collector = GameCollector(GameAgent(model, PolicySampling(), generator=torch.Generator().manual_seed(0)))
+    collector.reset()
+    collector.collect_trajectory(lambda steps, state: False)
+    encoder = GameTransitionEncoder()
+    transitions = [encoder.encode(t, episode_id=0) for t in collector.get_trajectory(GameTrajectoryAdapter())]
+    learner = ProximalPolicyOptimization(model, value_warmup_fits=1, epochs=1, seed=0)
+    policy = {name: value.clone() for name, value in model.state_dict().items() if name.startswith("policy")}
+    value = {name: tensor.clone() for name, tensor in model.state_dict().items() if name.startswith("value")}
+    assert policy and value
+    learner.fit(transitions)
+    state = model.state_dict()
+    assert all(torch.equal(state[name], tensor) for name, tensor in policy.items())
+    assert any(not torch.equal(state[name], tensor) for name, tensor in value.items())
+    assert learner.state_dict()["fits"] == 1
+    learner.fit(transitions)
+    assert any(not torch.equal(model.state_dict()[name], tensor) for name, tensor in policy.items())
+    with pytest.raises(ValueError):
+        ProximalPolicyOptimization(model, value_warmup_fits=-1)
