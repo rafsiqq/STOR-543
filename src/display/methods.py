@@ -24,6 +24,11 @@ from src.game.elements import GameState
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MAX_BOARD_SIZE = 19
+METHOD_NAMES = {
+    'actor_critic': 'Actor Critic', 'sarsa': 'SARSA', 'sarsa_lambda': 'SARSA Lambda',
+    'dqn': 'DQN', 'ppo': 'PPO', 'alphazero': 'AlphaZero MCTS',
+}
+NETWORK_NAMES = {'linear': 'Linear', 'conv_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
 
 
 class RouteConfig(BaseModel):
@@ -63,6 +68,7 @@ class ModelMethod:
         if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != expected_spec:
             raise ValueError('Checkpoint architecture or algorithm does not match route configuration')
         model = build_model(model_algorithm, **model_options)
+        self.network = NETWORK_NAMES[expected_spec['architecture']]
         weights = checkpoint['learner']['model']
         for name, tensor in weights.items():
             if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():
@@ -94,6 +100,7 @@ class ModelMethod:
         return {
             'id': self.config.id, 'name': self.config.name, 'input': 'computer',
             'route': f'/api/move/{self.config.id}', 'board_sizes': self.config.board_sizes,
+            'method': METHOD_NAMES[self.config.algorithm], 'network': self.network,
         }
 
     def suggest(self, board: list[list[int]], current_player: int) -> int | None:
@@ -127,7 +134,8 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
 def builtin_methods() -> list[dict]:
     sizes = list(range(1, MAX_BOARD_SIZE + 1))
     return [
-        {'id': 'human', 'name': 'Human', 'input': 'human', 'board_sizes': sizes},
+        {'id': 'human', 'name': 'Human', 'input': 'human', 'board_sizes': sizes,
+         'method': 'Human', 'network': None},
         {'id': 'random', 'name': 'Random', 'input': 'computer',
-         'route': '/api/move/random', 'board_sizes': sizes},
+         'route': '/api/move/random', 'board_sizes': sizes, 'method': 'Random', 'network': None},
     ]

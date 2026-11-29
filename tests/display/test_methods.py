@@ -52,7 +52,10 @@ def test_method_catalog_exposes_metadata_not_paths(configured_routes):
         assert methods['actor'] == {
             'id': 'actor', 'name': 'Actor', 'input': 'computer',
             'route': '/api/move/actor', 'board_sizes': [BOARD_SIZE],
+            'method': 'Actor Critic', 'network': 'Linear',
         }
+        assert methods['dqn']['network'] == 'Convolutional'
+        assert methods['human']['method'] == 'Human' and methods['human']['network'] is None
         assert methods['random']['board_sizes'] == list(range(1, 20))
 
 

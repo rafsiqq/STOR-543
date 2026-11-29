@@ -5,8 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Connect6</title>
-    <link rel="stylesheet" href="/static/style.css">
-    <script src="/static/app.js" type="module"></script>
+    <link rel="stylesheet" href="/static/style.css?v=2">
+    <script src="/static/app.js?v=2" type="module"></script>
 </head>
 
 <body>
@@ -35,14 +35,16 @@
                     <label for="black-method">
                         <span class="player-dot black"></span> Black <span class="muted">· first to play</span>
                     </label>
-                    <select id="black-method" disabled></select>
+                    <select id="black-method" disabled aria-label="Black method"></select>
+                    <select id="black-network" class="network" disabled aria-label="Black network"></select>
                     <label for="white-method"><span class="player-dot white"></span> White</label>
-                    <select id="white-method" disabled></select>
+                    <select id="white-method" disabled aria-label="White method"></select>
+                    <select id="white-network" class="network" disabled aria-label="White network"></select>
                     <label for="size">Board size</label>
                     <select id="size">
                         <option value="9">9 × 9</option>
-                        <option value="13">13 × 13</option>
-                        <option value="19" selected>19 × 19</option>
+                        <option value="13" selected>13 × 13</option>
+                        <option value="19">19 × 19</option>
                     </select>
                     <button id="reset" class="primary" disabled>New game</button>
                 </section>
