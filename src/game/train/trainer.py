@@ -168,5 +168,5 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         strategy = self.collector.agent.strategy
         if isinstance(strategy, EpsilonGreedy):
             strategy.epsilon = state["epsilon"]
-        if isinstance(self.collector.agent, MixedOpponentAgent):
+        if isinstance(self.collector.agent, MixedOpponentAgent) and "opponent" in state:
             self.collector.agent.load_state_dict(state["opponent"])
