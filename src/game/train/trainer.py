@@ -9,9 +9,9 @@ from src.game.agent import GameAgent
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.learn import GameTransitionEncoder
 from src.game.models import build_model, model_spec
-from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
+from src.rl.agent.selection import EpsilonGreedy, KLENTSampling, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
-from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
+from src.rl.learn import DQN, KLENT, OneStepActorCritic, OneStepSARSA, SARSALambda, TDLambda
 from src.rl.train import EpisodicTrainer
 
 
@@ -50,6 +50,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "dqn": EpsilonGreedy,
             "actor_critic": PolicySampling,
             "td_lambda": UniformRandom,
+            "klent": KLENTSampling,
         }[algorithm]
         strategy = strategy_type(**(strategy_kwargs or {}))
         if isinstance(strategy, EpsilonGreedy) and epsilon_min > strategy.epsilon:
@@ -66,10 +67,19 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             "actor_critic": OneStepActorCritic,
             "td_lambda": TDLambda,
             "dqn": DQN,
+            "klent": KLENT,
         }[algorithm]
         if algorithm == "dqn":
             learner = learner_type(
                 model,
+                seed=None if seed is None else seed + 1,
+                **(learner_kwargs or {}),
+            )
+        elif algorithm == "klent":
+            learner = learner_type(
+                model,
+                alpha=strategy.alpha,
+                beta=strategy.beta,
                 seed=None if seed is None else seed + 1,
                 **(learner_kwargs or {}),
             )
