@@ -7,6 +7,7 @@ import yaml
 
 # internal
 from src.game.train import GameSelfPlayTrainer, GameTrainer
+from src.rl.train.checkpoint import validate_milestones
 
 
 def load_config(path: str | Path) -> tuple[dict, int]:
@@ -28,14 +29,14 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         raise ValueError("model must be 'resnet' or 'feedforward'")
     allowed = {
         "save_path", "algorithm", "model", "device", "seed", "optimizer", "learner_kwargs", "strategy_kwargs",
-        "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
+        "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "checkpoint_episodes", "plot_metrics",
         "model_kwargs", "environment_kwargs", "opponent", "opponent_kwargs", "shaping_kwargs", "initial_model",
     }
     if config["algorithm"] == "alphazero":
         allowed = {
             "save_path", "algorithm", "model", "device", "seed", "optimizer", "learner_kwargs", "search_kwargs",
             "replay_kwargs", "reference_player", "games_per_round", "updates_per_round",
-            "batch_size", "resume", "checkpoint_interval", "plot_metrics", "model_kwargs", "opponent", "opponent_kwargs",
+            "batch_size", "resume", "checkpoint_interval", "checkpoint_episodes", "plot_metrics", "model_kwargs", "opponent", "opponent_kwargs",
         }
     if unknown := config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(unknown)}")
@@ -49,6 +50,8 @@ def load_config(path: str | Path) -> tuple[dict, int]:
     for key in ("resume", "plot_metrics"):
         if key in config and type(config[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")
+    if "checkpoint_episodes" in config:
+        validate_milestones(config["checkpoint_episodes"], total=count)
     return config, count
 
 

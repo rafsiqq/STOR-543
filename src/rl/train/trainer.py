@@ -12,7 +12,7 @@ from src.rl.collect import Collector, TrajectoryAdapter
 from src.rl.experience import LearningTransition, StepRecord
 from src.rl.learn import Learner
 from src.rl.log import Logger
-from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint
+from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint, save_checkpoint, validate_milestones
 
 
 Transition = TypeVar("Transition")
@@ -29,6 +29,7 @@ class EpisodicTrainer(Generic[Transition]):
         learner: Learner,
         reward_metrics: Callable[[StepRecord], dict[str, float]] | None = None,
         checkpoint_interval: int = 100,
+        checkpoint_episodes: list[int] | None = None,
         plot_metrics: bool = True,
     ):
         if type(checkpoint_interval) is not int or checkpoint_interval < 1:
@@ -42,6 +43,7 @@ class EpisodicTrainer(Generic[Transition]):
         self.learner = learner
         self.reward_metrics = reward_metrics
         self.checkpoint_interval = checkpoint_interval
+        self.checkpoint_episodes = validate_milestones([] if checkpoint_episodes is None else checkpoint_episodes)
         self.plot_metrics = plot_metrics
         self.logger = Logger(save_dir=str(self.save_path / "logs"))
         self.completed_episodes = 0
@@ -96,15 +98,19 @@ class EpisodicTrainer(Generic[Transition]):
     def train_multiple(self, num_episodes: int):
         if type(num_episodes) is not int or num_episodes < 1:
             raise ValueError("num_episodes must be a positive integer")
+        final_episode = self.completed_episodes + num_episodes
         for _ in tqdm(range(num_episodes)):
             self.run_train_episode()
-            if self.completed_episodes % self.checkpoint_interval == 0:
+            if self.completed_episodes < final_episode and (
+                self.completed_episodes % self.checkpoint_interval == 0 or self.completed_episodes in self.checkpoint_episodes
+            ):
                 self.save_results(plot=False)
         self.save_results()
 
     def train_until(self, num_episodes: int):
         if type(num_episodes) is not int or num_episodes < 1 or num_episodes < self.completed_episodes:
             raise ValueError("num_episodes must be positive and at least the restored episode count")
+        validate_milestones(self.checkpoint_episodes, total=num_episodes)
         remaining = num_episodes - self.completed_episodes
         if remaining:
             self.train_multiple(remaining)
@@ -140,9 +146,7 @@ class EpisodicTrainer(Generic[Transition]):
             "cuda_rng_states": torch.cuda.get_rng_state_all() if next(self.learner.model.parameters()).is_cuda else [],
             "logs": self.logger.state_dict(),
         }
-        temporary = self.checkpoint_path.with_suffix(".pt.tmp")
-        torch.save(checkpoint, temporary)
-        temporary.replace(self.checkpoint_path)
+        save_checkpoint(checkpoint, self.checkpoint_path, episode=self.completed_episodes, milestones=self.checkpoint_episodes)
         self.logger.save_csv()
         should_plot = self.plot_metrics if plot is None else plot
         if should_plot:

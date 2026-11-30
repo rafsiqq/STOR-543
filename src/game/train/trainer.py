@@ -43,6 +43,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         epsilon_decay: float = 0.999,
         resume: bool = False,
         checkpoint_interval: int = 100,
+        checkpoint_episodes: list[int] | None = None,
         plot_metrics: bool = True,
     ):
         spec = model_spec(algorithm, model, **(model_kwargs or {}))
@@ -140,6 +141,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             learner=learner,
             reward_metrics=self._reward_metrics,
             checkpoint_interval=checkpoint_interval,
+            checkpoint_episodes=checkpoint_episodes,
             plot_metrics=plot_metrics,
         )
         if resume:
@@ -177,6 +179,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         return {
             "algorithm": self.algorithm,
             "model_spec": self.learner.model.spec,
+            **({"checkpoint_episodes": list(self.checkpoint_episodes)} if self.checkpoint_episodes else {}),
             **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
             **({"opponent_mode": self.opponent} if self.opponent is not None else {}),
             "epsilon_min": self.epsilon_min,

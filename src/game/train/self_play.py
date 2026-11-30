@@ -22,7 +22,7 @@ from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
 from src.rl.log import Logger
 from src.rl.plan.mcts import MCTSConfig, MonteCarloTreeSearch
-from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint
+from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint, save_checkpoint, validate_milestones
 
 
 class GameSelfPlayTrainer:
@@ -46,6 +46,7 @@ class GameSelfPlayTrainer:
         opponent: str | None = None,
         opponent_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
+        checkpoint_episodes: list[int] | None = None,
         plot_metrics: bool = False,
         resume: bool = False,
     ):
@@ -106,6 +107,7 @@ class GameSelfPlayTrainer:
         self.updates_per_round = updates_per_round
         self.batch_size = batch_size
         self.checkpoint_interval = checkpoint_interval
+        self.checkpoint_episodes = validate_milestones([] if checkpoint_episodes is None else checkpoint_episodes)
         self.plot_metrics = plot_metrics
         self.completed_rounds = 0
         self.completed_episodes = 0
@@ -194,14 +196,18 @@ class GameSelfPlayTrainer:
     def train_until(self, num_episodes: int):
         if type(num_episodes) is not int or num_episodes < 1 or num_episodes < self.completed_episodes:
             raise ValueError("num_episodes must be positive and at least the restored episode count")
+        validate_milestones(self.checkpoint_episodes, total=num_episodes)
         if num_episodes == self.completed_episodes:
             return
         with tqdm(total=num_episodes, initial=self.completed_episodes) as progress:
             while self.completed_episodes < num_episodes:
-                games = min(self.games_per_round, num_episodes - self.completed_episodes)
+                boundary = min([num_episodes, *(n for n in self.checkpoint_episodes if n > self.completed_episodes)])
+                games = min(self.games_per_round, boundary - self.completed_episodes)
                 self.run_train_round(games=games)
                 progress.update(games)
-                if self.completed_rounds % self.checkpoint_interval == 0:
+                if self.completed_episodes < num_episodes and (
+                    self.completed_rounds % self.checkpoint_interval == 0 or self.completed_episodes in self.checkpoint_episodes
+                ):
                     self.save_results(plot=False)
         self.save_results()
 
@@ -210,6 +216,7 @@ class GameSelfPlayTrainer:
         return {
             "algorithm": "alphazero",
             "model_spec": self.learner.model.spec,
+            **({"checkpoint_episodes": list(self.checkpoint_episodes)} if self.checkpoint_episodes else {}),
             **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
             **({"opponent_mode": self.opponent, "opponent": self.opponent_kwargs} if self.opponent is not None else {}),
             "win_count": WIN_COUNT,
@@ -248,9 +255,7 @@ class GameSelfPlayTrainer:
             "cuda_rng_states": torch.cuda.get_rng_state_all() if next(self.learner.model.parameters()).is_cuda else [],
             "logs": self.logger.state_dict(),
         }
-        temporary = self.checkpoint_path.with_suffix(".pt.tmp")
-        torch.save(checkpoint, temporary)
-        temporary.replace(self.checkpoint_path)
+        save_checkpoint(checkpoint, self.checkpoint_path, episode=self.completed_episodes, milestones=self.checkpoint_episodes)
         self.logger.save_csv()
         should_plot = self.plot_metrics if plot is None else plot
         if should_plot:
