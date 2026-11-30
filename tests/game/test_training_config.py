@@ -20,6 +20,7 @@ from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, ProximalPolicyOp
     ("one_step_td_action_value.yaml", OneStepSARSA),
     ("sarsa_lambda.yaml", SARSALambda),
     ("dqn.yaml", DQN),
+    ("dqn_ddqn.yaml", DQN),
     ("ppo.yaml", ProximalPolicyOptimization),
 ])
 def test_example_configs_construct_expected_components(tmp_path, filename, learner):
@@ -30,6 +31,14 @@ def test_example_configs_construct_expected_components(tmp_path, filename, learn
     assert episodes > 0
     assert isinstance(trainer.learner, learner)
     assert trainer.collector.agent.model is trainer.learner.model
+
+
+def test_double_dqn_config_enables_double_q_and_target_clipping():
+    config_path = Path(__file__).resolve().parents[2] / "configs" / "train" / "dqn_ddqn.yaml"
+    kwargs, episodes = load_config(config_path)
+    assert episodes == 1000
+    assert kwargs["learner_kwargs"]["double_q"] is True
+    assert kwargs["learner_kwargs"]["target_clip"] == 1.0
 
 
 @pytest.mark.parametrize("config", [

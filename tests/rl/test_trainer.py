@@ -127,6 +127,8 @@ def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted
             "buffer_capacity": 32,
             "update_every": 2,
             "target_update_interval": 3,
+            "double_q": True,
+            "target_clip": 1.0,
         },
     }
     control = GameTrainer(output, "dqn", **options)
