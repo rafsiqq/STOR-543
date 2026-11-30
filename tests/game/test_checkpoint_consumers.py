@@ -13,7 +13,7 @@ from src.game.train import GameTrainer, GameSelfPlayTrainer
 
 
 @pytest.mark.parametrize("family", ["feedforward", "resnet"])
-@pytest.mark.parametrize("algorithm", ["dqn", "alphazero"])
+@pytest.mark.parametrize("algorithm", ["dqn", "double_dqn", "alphazero"])
 def test_retained_milestone_loads_in_evaluation_and_display(tmp_path, monkeypatch, short_games, family, algorithm):
     trainer_type = GameSelfPlayTrainer if algorithm == "alphazero" else GameTrainer
     options = dict(model=family, checkpoint_episodes=[1], plot_metrics=False, seed=2)
@@ -21,6 +21,9 @@ def test_retained_milestone_loads_in_evaluation_and_display(tmp_path, monkeypatc
         options.update(batch_size=2, search_kwargs={"max_simulations": 1})
     else:
         options["learner_kwargs"] = dict(batch_size=2, warmup_transitions=2, buffer_capacity=32)
+    if algorithm == "double_dqn":
+        options["learner_kwargs"].update(double_q=True, target_clip=1.0)
+        algorithm = "dqn"
     run = trainer_type(str(tmp_path / "run"), algorithm, **options)
     run.train_until(1)
     snapshot = tmp_path / "run/checkpoints/episode_1.pt"

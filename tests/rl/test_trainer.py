@@ -122,8 +122,9 @@ def test_dqn_replay_stores_each_transition_once_and_persists_across_episodes(tmp
     assert trainer.learner._stored == 24
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
-def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, family):
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
+@pytest.mark.parametrize("double_q", [False, True])
+def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted, family, double_q):
     output = str(tmp_path / "dqn-resume")
     options = {
         "seed": 7,
@@ -135,6 +136,8 @@ def test_dqn_checkpoint_resume_matches_uninterrupted_training(tmp_path, scripted
             "buffer_capacity": 32,
             "update_every": 2,
             "target_update_interval": 3,
+            "double_q": double_q,
+            "target_clip": 1.0 if double_q else None,
         },
     }
     control = GameTrainer(output, "dqn", model=family, **options)

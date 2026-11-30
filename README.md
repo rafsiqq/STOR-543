@@ -129,14 +129,16 @@ uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/td_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
+uv run python -m scripts.train configs/train/dqn_ddqn.yaml
 uv run python -m scripts.train configs/train/ppo.yaml
 uv run python -m scripts.train configs/train/klent.yaml
 uv run python -m scripts.train configs/train/alphazero.yaml
 ```
 
-There is one canonical training YAML per method. The first two select actor critic
-and one-step SARSA. All canonical runs start from random weights, train for 3,000
-completed games, and retain checkpoints at 1,000, 2,000, and 3,000 games.
+There is one canonical training YAML per method, plus a Double DQN variant.
+The first two select actor critic and one-step SARSA. All canonical runs start
+from random weights, train for 3,000 completed games, and retain checkpoints at
+1,000, 2,000, and 3,000 games.
 
 ```yaml
 save_path: runs/sarsa/feedforward/self_play
@@ -192,6 +194,14 @@ block is present; duplicates are rejected. `learner_kwargs.max_grad_norm` contro
 optional gradient clipping. Discounts, traces, exploration, replay, PPO losses,
 and search budgets stay method specific. Canonical YAMLs record their initial
 learning rates explicitly; the resolver supplies method defaults when omitted.
+
+`configs/train/dqn_ddqn.yaml` uses the same training defaults as DQN, with
+`learner_kwargs.double_q: true` and `target_clip: 1.0`. The online network
+selects the best legal next action and the target network evaluates it;
+training targets are clipped to `[-1, 1]`. Both options are recorded in
+checkpoints and must match on resume. It uses `algorithm: dqn` and a separate
+`runs/double_dqn/resnet/self_play` output directory. The historical trained
+checkpoint at `runs/double_dqn/checkpoint.pt` remains unchanged.
 
 For architecture comparisons, hold method settings, opponent, seeds, and data
 budgets fixed within each method. Pretraining is a separate optional experiment.

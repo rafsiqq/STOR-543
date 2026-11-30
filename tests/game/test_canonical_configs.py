@@ -12,7 +12,7 @@ from src.game.train import GameTrainer, GameSelfPlayTrainer
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "train"
 CANONICAL = ["one_step_actor_critic", "one_step_td_action_value", "sarsa_lambda", "td_lambda",
-             "dqn", "ppo", "klent", "alphazero"]
+             "dqn", "dqn_ddqn", "ppo", "klent", "alphazero"]
 
 
 def test_only_canonical_configs_remain_and_documented_paths_exist():
@@ -45,3 +45,13 @@ def test_canonical_configs_smoke_both_backbones_and_opponents(tmp_path, short_ga
     assert run.completed_episodes == 1
     assert run.learner.model.spec["family"] == family
     assert (tmp_path / "checkpoints/episode_1.pt").is_file()
+
+
+def test_double_dqn_config_matches_dqn_except_algorithm_options_and_output():
+    standard, budget = load_config(CONFIGS / "dqn.yaml")
+    double, double_budget = load_config(CONFIGS / "dqn_ddqn.yaml")
+    assert budget == double_budget
+    assert standard.pop("save_path") != double.pop("save_path")
+    assert double["learner_kwargs"].pop("double_q") is True
+    assert double["learner_kwargs"].pop("target_clip") == 1.0
+    assert standard == double

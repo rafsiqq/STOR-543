@@ -87,6 +87,85 @@ def test_dqn_terminal_mask_does_not_create_nonfinite_target():
                for parameter in algorithm.model.parameters())
 
 
+@pytest.mark.parametrize(
+    "double_q,mask,expected",
+    [
+        (False, [True, True, True], 5.0),
+        (True, [True, True, True], 2.0),
+        (True, [True, True, False], 0.0),
+    ],
+)
+def test_dqn_target_selection(double_q, mask, expected):
+    algorithm = learner(double_q=double_q)
+    with torch.no_grad():
+        algorithm.target_model.q.copy_(torch.tensor([10.0, 0.0, 4.0]))
+    metrics = algorithm.update(sample(next_legal_mask=torch.tensor(mask)))
+    assert metrics["target"] == expected
+
+
+def test_double_dqn_terminal_targets_are_finite_with_empty_legal_mask():
+    algorithm = learner(double_q=True)
+    metrics = algorithm.update(sample(
+        reward=-1.0,
+        terminated=True,
+        next_legal_mask=torch.tensor([False, False, False]),
+    ))
+    assert metrics["target"] == -1.0
+    assert torch.isfinite(torch.tensor(metrics["loss"]))
+    assert all(
+        parameter.grad is None or torch.isfinite(parameter.grad).all()
+        for parameter in algorithm.model.parameters()
+    )
+
+
+def test_dqn_clamps_targets_and_reports_clamped_fraction():
+    algorithm = learner(target_clip=1.0)
+    with torch.no_grad():
+        algorithm.target_model.q.copy_(torch.tensor([10.0, 0.0, 4.0]))
+    metrics = algorithm.update(sample(reward=1.0))
+    assert metrics["target"] == 1.0
+    assert metrics["target_clamped"] == 1.0
+
+
+@pytest.mark.parametrize("target_clip", [0.0, -1.0, float("nan"), float("inf"), True])
+def test_dqn_rejects_invalid_target_clip(target_clip):
+    with pytest.raises(ValueError, match="target_clip"):
+        DQN(TinyQModel(), target_clip=target_clip)
+
+
+@pytest.mark.parametrize("double_q", [1, "true", None])
+def test_dqn_rejects_non_boolean_double_q(double_q):
+    with pytest.raises(ValueError, match="double_q"):
+        DQN(TinyQModel(), double_q=double_q)
+
+
+def test_dqn_algorithm_options_round_trip_and_default_legacy_state():
+    algorithm = learner(double_q=True, target_clip=1.0)
+    state = deepcopy(algorithm.state_dict())
+    restored = learner(double_q=True, target_clip=1.0)
+    restored.load_state_dict(state)
+    assert restored.double_q is True
+    assert restored.target_clip == 1.0
+
+    legacy = deepcopy(learner().state_dict())
+    legacy.pop("double_q")
+    legacy.pop("target_clip")
+    learner().load_state_dict(legacy)
+
+
+@pytest.mark.parametrize(
+    "options,match",
+    [
+        ({"double_q": True}, "Double DQN"),
+        ({"target_clip": 1.0}, "target_clip"),
+    ],
+)
+def test_dqn_rejects_resume_with_different_algorithm_options(options, match):
+    state = learner(**options).state_dict()
+    with pytest.raises(ValueError, match=match):
+        learner().load_state_dict(state)
+
+
 @pytest.mark.parametrize("bootstrap,target", [(True, 1.5), (False, 0.0)])
 def test_dqn_truncation_respects_bootstrap_setting(bootstrap, target):
     algorithm = learner(bootstrap_on_truncation=bootstrap)

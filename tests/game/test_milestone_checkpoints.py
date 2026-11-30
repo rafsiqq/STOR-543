@@ -18,7 +18,7 @@ def test_invalid_milestones(episodes):
         validate_milestones([4], total=3)
 
 
-@pytest.mark.parametrize("algorithm", ["dqn", "alphazero"])
+@pytest.mark.parametrize("algorithm", ["dqn", "double_dqn", "alphazero"])
 @pytest.mark.parametrize("opponent", ["self_play", "tactical"])
 @pytest.mark.parametrize("family", ["feedforward", "resnet"])
 def test_exact_snapshots_and_interrupted_resume(tmp_path, monkeypatch, short_games, algorithm, opponent, family):
@@ -32,6 +32,9 @@ def test_exact_snapshots_and_interrupted_resume(tmp_path, monkeypatch, short_gam
         options.update(games_per_round=3, batch_size=2, search_kwargs={"max_simulations": 1})
     else:
         options["learner_kwargs"] = dict(batch_size=2, buffer_capacity=512, warmup_transitions=2, update_every=4)
+    if algorithm == "double_dqn":
+        options["learner_kwargs"].update(double_q=True, target_clip=1.0)
+        algorithm = "dqn"
     continuous = trainer_type(str(tmp_path / "continuous"), algorithm, **options)
     continuous.train_until(6)
     split = trainer_type(str(tmp_path / "split"), algorithm, **options)
