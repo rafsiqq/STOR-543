@@ -29,6 +29,7 @@ def evaluate(
     seed: int = 543,
     opponent: str = "random",
     mistake_rate: float = 0.0,
+    algorithm: str | None = None,
 ) -> dict[str, int]:
     if opponent not in ("random", "tactical"):
         raise ValueError("opponent must be 'random' or 'tactical'")
@@ -36,7 +37,11 @@ def evaluate(
         raise ValueError("games must be an integer of at least two to evaluate both seats")
     if type(seed) is not int:
         raise ValueError("seed must be an integer")
+    if algorithm is not None:
+        model_spec(algorithm)
     checkpoint = load_checkpoint(checkpoint_path)
+    if algorithm is not None and checkpoint["metadata"]["algorithm"] != algorithm:
+        raise ValueError(f"Checkpoint is not a compatible {algorithm.upper()} model")
     algorithm = checkpoint["metadata"]["algorithm"]
     model_options = spec_options(checkpoint["metadata"]["model_spec"])
     if checkpoint["metadata"]["model_spec"] != model_spec(algorithm, **model_options):
@@ -76,6 +81,7 @@ def evaluate(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate a trained model against a random or tactical opponent from both seats")
     parser.add_argument("--checkpoint", type=Path, default=Path("runs/dqn/checkpoint.pt"))
+    parser.add_argument("--algorithm", help="Require the checkpoint to match this algorithm")
     parser.add_argument("--games", type=int, default=20)
     parser.add_argument("--seed", type=int, default=543)
     parser.add_argument("--opponent", choices=("random", "tactical"), default="random")
@@ -84,7 +90,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         results = evaluate(
             args.checkpoint, games=args.games, seed=args.seed,
-            opponent=args.opponent, mistake_rate=args.mistake_rate,
+            opponent=args.opponent, mistake_rate=args.mistake_rate, algorithm=args.algorithm,
         )
     except (OSError, ValueError, RuntimeError, KeyError) as error:
         parser.error(str(error))

@@ -1,6 +1,7 @@
 from src.rl.learn.actor_critic import OneStepActorCritic
 from src.rl.learn.dqn import DQN
 from src.rl.learn.advantage import AdvantageEstimate, generalized_advantages
+from src.rl.learn.klent import KLENT
 from src.rl.learn.learner import Learner
 from src.rl.learn.ppo import ProximalPolicyOptimization
 from src.rl.learn.sarsa import OneStepSARSA
@@ -21,4 +22,5 @@ __all__ = [
     "ProximalPolicyOptimization",
     "AdvantageEstimate",
     "generalized_advantages",
+    "KLENT",
 ]

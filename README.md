@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `ppo`, or `alphazero`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `ppo`, `klent`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -109,7 +109,7 @@ Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` ar
 reserved. Trained models require the configured `BOARD_SIZE` (currently 13),
 while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, and PPO.
+greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, PPO, and KLENT (greedy on its policy head).
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
@@ -129,6 +129,7 @@ uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
 uv run python -m scripts.train configs/train/ppo.yaml
+uv run python -m scripts.train configs/train/klent.yaml
 ```
 
 The first config trains actor-critic; the second trains one-step SARSA. The third
@@ -244,8 +245,8 @@ Tests cover game rules, collection boundaries, per-player terminal credit,
 analytical learner updates, checkpoint continuation, configuration, and web
 inference. MCTS tests cover analytical selection/backups, perspective conversion,
 full-game collection, replay, batch losses, and self-play checkpoint continuation.
-Short runs check integration rather than learning quality. Rollout algorithms
-(KLENT/PPO) still need their own target construction and scheduling components.
+Short runs check integration rather than learning quality. PPO still needs its
+own target construction and scheduling components.
 
 ### Eligibility trace learners
 
@@ -445,10 +446,11 @@ model_kwargs:
 | --- | --- | --- |
 | `linear` | policy, value, action value | none |
 | `conv_q` | action value only | none |
+| `conv_policy_q` | policy and action value | none |
 | `resnet` | policy, value, action value | `channels` (default 32), `blocks` (default 2) |
 | `restnet` | policy, value, action value | resnet options, plus `layers` (default 1), `attention_heads` (default 4) |
 
-Without `model_kwargs`, DQN uses `conv_q` and every other algorithm uses `linear`,
+Without `model_kwargs`, DQN uses `conv_q`, KLENT uses `conv_policy_q`, and other algorithms use `linear`,
 so existing configs and checkpoints are unchanged. The algorithm still decides
 which heads the network has. `configs/train/actor_critic_resnet.yaml` is an example;
 AlphaZero configs accept the same key.
@@ -525,8 +527,9 @@ choose trajectory adapters and storage according to each method's needs.
 Add learners under `src/rl/learn/` and game prediction models under
 `src/game/models/`.
 
-KLENT/PPO need rollout target construction and a collect/fitting schedule that
-holds behavior data fixed during optimization. MCTS uses a planner-backed agent,
+PPO needs rollout target construction and a collect/fitting schedule that
+holds behavior data fixed during optimization; `KLENT` shows one way to do this
+inside the online trainer. MCTS uses a planner-backed agent,
 branchable simulation, fixed-reference search values, and player-relative training
 targets. Its synchronous self-play/replay coordinator shares game mechanics and
 observation/action encoding without inheriting the online trainer's one-step
@@ -537,4 +540,39 @@ To compare any trained model against the uniform-random player from both seats:
 
 ```bash
 uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20
+uv run python -m scripts.evaluate --algorithm klent --checkpoint runs/klent/checkpoint.pt --games 20
 ```
+
+The algorithm is inferred from the checkpoint; optional `--algorithm` checks that it matches.
+DQN plays greedily on Q values; KLENT plays
+greedily on its policy head.
+
+### KLENT
+
+`algorithm: klent` implements KL and Entropy Regularized Policy Optimization, a
+model-free self-play method without search. A convolutional model with the DQN
+trunk (32 channels, 4 layers) has a policy head `pi` and an action-value head `Q`.
+During collection, each placement samples from the improved policy
+
+`pi'(a|s) ∝ exp((Q(s, a) + beta * log pi(a|s)) / (alpha + beta))`
+
+over legal moves, the closed-form maximizer of
+`E[Q] - beta * KL(pi' || pi) + alpha * H(pi')`. `beta` keeps policy updates gradual;
+`alpha` keeps exploration. Both are set in `strategy_kwargs` and shared with the
+learner; resume rejects changed values.
+
+Each player's transitions form their own trajectory, as in SARSA(lambda). When a
+trajectory ends, the learner stores the improved-policy targets and lambda-returns
+built from `v(s) = sum_a pi'(a|s) Q(s, a)` bootstraps. Fitting starts once
+`buffer_size` samples are stored and every open trajectory has finished, so behavior
+data never changes mid-episode. It runs `epochs` shuffled passes of `batch_size`
+minibatches over the masked loss `cross_entropy(pi', pi) + value_loss_weight * (Q(s, a) - G)^2`,
+then clears the buffer. One fit counts as one learner update in the logs.
+
+`learner_kwargs` sets `return_lambda` (default `exp(-1/8)`), `discount` (default 1),
+`learning_rate` (Adam), `buffer_size`, `batch_size`, `epochs`, `value_loss_weight`,
+`max_grad_norm`, and `bootstrap_on_truncation`. The example config uses the
+paper's `alpha = 0.03`, `beta = 0.1`, and `lambda = exp(-1/8)`, with DQN-scale
+buffers. Checkpoints include the partially filled buffer and the shuffling RNG.
+Logs include losses, the mean lambda-return target, and the improved-policy
+entropy.

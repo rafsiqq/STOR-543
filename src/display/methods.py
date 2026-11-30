@@ -26,9 +26,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MAX_BOARD_SIZE = 19
 METHOD_NAMES = {
     'actor_critic': 'Actor Critic', 'sarsa': 'SARSA', 'sarsa_lambda': 'SARSA Lambda',
-    'dqn': 'DQN', 'ppo': 'PPO', 'alphazero': 'AlphaZero MCTS',
+    'dqn': 'DQN', 'ppo': 'PPO', 'klent': 'KLENT', 'alphazero': 'AlphaZero MCTS',
 }
-NETWORK_NAMES = {'linear': 'Linear', 'conv_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
+NETWORK_NAMES = {'linear': 'Linear', 'conv_q': 'Convolutional', 'conv_policy_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
 
 
 class RouteConfig(BaseModel):
@@ -37,7 +37,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'alphazero']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'klent', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
     max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
@@ -81,6 +81,7 @@ class ModelMethod:
             'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
             'dqn': EpsilonGreedy(epsilon=0.0),
             'ppo': PolicySampling(),
+            'klent': PolicySampling(),
         }
         if config.algorithm == 'alphazero':
             reference_player = metadata['reference_player']

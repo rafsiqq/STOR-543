@@ -1,0 +1,5 @@
+id: klent
+name: KLENT
+run_dir: runs/klent
+algorithm: klent
+board_sizes: [13]
