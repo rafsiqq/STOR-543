@@ -28,8 +28,14 @@ def required_roles(algorithm: str) -> tuple[str, ...]:
 
 
 def validate_backbone(family: str, settings: dict) -> dict:
+    if family == "resnet":
+        if not isinstance(settings, dict) or settings.keys() != {"channels", "blocks"}:
+            raise ValueError("resnet settings must contain exactly channels and blocks")
+        if any(type(n) is not int or n < 1 for n in settings.values()):
+            raise ValueError("channels and blocks must be positive integers")
+        return deepcopy(settings)
     if not isinstance(family, str) or family not in ("cnn", "feedforward"):
-        raise ValueError("model must be 'cnn' or 'feedforward'")
+        raise ValueError("model must be 'resnet' or 'feedforward' (cnn is checkpoint compatibility only)")
     dimensions = "channels" if family == "cnn" else "hidden_dims"
     keys = {dimensions, "activation"} | ({"kernel_size"} if family == "cnn" else set())
     if not isinstance(settings, dict) or settings.keys() != keys:
