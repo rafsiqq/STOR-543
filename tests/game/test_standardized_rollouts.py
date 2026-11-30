@@ -18,7 +18,7 @@ MOVES = [(0, 0), (2, 0), (2, 1), (0, 1), (0, 2), (2, 2),
          (4, 0), (0, 3), (0, 4), (4, 1), (4, 2), (0, 5)]
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["resnet", "feedforward"])
 @pytest.mark.parametrize("algorithm", ["ppo", "klent"])
 def test_independent_rollout_models_resume_exactly(tmp_path, monkeypatch, family, algorithm):
     monkeypatch.setattr(GameAgent, "act", lambda self, state, **kwargs: Decision(
@@ -49,7 +49,7 @@ def test_independent_rollout_models_resume_exactly(tmp_path, monkeypatch, family
         torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["resnet", "feedforward"])
 def test_standardized_pretraining_seeds_fine_tuning(tmp_path, family):
     path = tmp_path / "pretrained.pt"
     pretrain(path, "ppo", model=family, games=2, validation_games=1, epochs=1)
@@ -60,12 +60,12 @@ def test_standardized_pretraining_seeds_fine_tuning(tmp_path, family):
         torch.testing.assert_close(run.learner.model.state_dict()[name], value, rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["resnet", "feedforward"])
 @pytest.mark.parametrize("algorithm", ["ppo", "klent"])
 def test_standardized_rollout_example_configs(tmp_path, family, algorithm):
-    path = Path(__file__).resolve().parents[2] / "configs" / "train" / f"{algorithm}_{family}.yaml"
+    path = Path(__file__).resolve().parents[2] / "configs" / "train" / f"{algorithm}.yaml"
     options, episodes = load_config(path)
-    run = GameTrainer(**(options | {"save_path": str(tmp_path), "plot_metrics": False}))
+    run = GameTrainer(**(options | {"save_path": str(tmp_path), "plot_metrics": False, "model": family}))
     assert episodes > 0
     assert run.learner.model.spec["family"] == family
     with pytest.raises(ValueError, match="model_kwargs"):

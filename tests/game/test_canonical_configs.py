@@ -1,5 +1,6 @@
 # builtin
 from pathlib import Path
+import re
 
 # external
 import pytest
@@ -12,6 +13,15 @@ from src.game.train import GameTrainer, GameSelfPlayTrainer
 CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "train"
 CANONICAL = ["one_step_actor_critic", "one_step_td_action_value", "sarsa_lambda", "td_lambda",
              "dqn", "ppo", "klent", "alphazero"]
+
+
+def test_only_canonical_configs_remain_and_documented_paths_exist():
+    assert {path.stem for path in CONFIGS.glob("*.yaml")} == set(CANONICAL)
+    root = CONFIGS.parents[1]
+    assert [path.name for path in (root / "configs/pretrain").glob("*.yaml")] == ["tactical_imitation.yaml"]
+    text = (root / "README.md").read_text(encoding="utf-8")
+    for path in re.findall(r"configs/(?:train|pretrain)/[\w]+\.yaml", text):
+        assert (root / path).is_file(), path
 
 
 @pytest.mark.parametrize("name", CANONICAL)

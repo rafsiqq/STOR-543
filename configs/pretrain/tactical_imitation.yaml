@@ -1,6 +1,7 @@
-save_path: runs/pretrained/ppo_resnet_deep.pt
+save_path: runs/pretrained/ppo/resnet.pt
 algorithm: ppo
-games: 600
+model: resnet
+games: 500
 validation_games: 50
 epochs: 8
 batch_size: 256
@@ -8,7 +9,3 @@ learning_rate: 0.001
 max_noise: 0.5
 random_opening_stones: 8
 seed: 543
-model_kwargs:
-  architecture: resnet
-  channels: 64
-  blocks: 6

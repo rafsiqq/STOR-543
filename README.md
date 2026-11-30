@@ -195,12 +195,9 @@ retain their original architectures and checkpoint formats through the compatibi
 module in `src/game/models/legacy.py`. Evaluation and browser routes validate and
 load either complete format; weights are never converted between formats.
 
-PPO and KLENT support both standardized families, with independent parameters for
-each role. Use `configs/train/ppo_cnn.yaml`, `ppo_feedforward.yaml`, `klent_cnn.yaml`,
-or `klent_feedforward.yaml`. Pretraining also accepts `model: cnn` or
-`model: feedforward`; fine-tuning must select the same family and settings.
-`model_kwargs` applies only to configs that omit `model`; combining it with a
-standardized family is rejected.
+PPO and KLENT use their canonical `configs/train/ppo.yaml` and
+`configs/train/klent.yaml` configs. Select the backbone with `model`.
+`model_kwargs` remains available only for legacy configs that omit `model`.
 
 The observation encoder's two `next_turn` flags currently use
 `(stones // 2) % 2`, while the game turn rule is `((stones - 1) // 2) % 2`.
@@ -414,7 +411,7 @@ learns to block. Pretraining gives a policy-and-value model the tactical
 player's habits before reinforcement learning starts:
 
 ```bash
-uv run python -m scripts.pretrain configs/pretrain/ppo_resnet.yaml
+uv run python -m scripts.pretrain configs/pretrain/tactical_imitation.yaml
 ```
 
 It plays tactical-against-tactical games in which each stone is replaced by a
@@ -425,7 +422,7 @@ accuracy per epoch and writes the weights to `save_path`. Start any online
 training run from them with:
 
 ```yaml
-initial_model: runs/pretrained/ppo_resnet.pt
+initial_model: runs/pretrained/ppo/resnet.pt
 ```
 
 `model_kwargs` must match the pretrained model.
@@ -484,8 +481,8 @@ model_kwargs:
 
 Without `model_kwargs`, DQN uses `conv_q`, KLENT uses `conv_policy_q`, and other algorithms use `linear`,
 so existing configs and checkpoints are unchanged. The algorithm still decides
-which heads the network has. `configs/train/actor_critic_resnet.yaml` is an example;
-AlphaZero configs accept the same key.
+which heads the network has. The canonical configs use the independent role models;
+these shared-head options are retained for legacy checkpoint compatibility.
 
 The residual network reads the usual flat observation and reshapes it into four
 board planes: own stones, opponent stones, and the two next-turn flags. A 3x3
@@ -538,10 +535,8 @@ stages:
    which a rising share of the opposing stones comes from the tactical player,
    with potential-based shaping, small policy steps, and a value warm-up.
 
-```bash
-uv run python -m scripts.pretrain configs/pretrain/ppo_restnet_deep.yaml
-uv run python -m scripts.train configs/train/ppo_restnet_deep_finetune.yaml
-```
+The removed experiment YAML settings are preserved in
+[historical training experiments](docs/legacy-training-experiments.md).
 
 `runs/ppo_restnet_deep_finetune` holds the result (4,000 PPO games after
 pretraining), served as PPO / ResTNet in the browser. Over 200 games against the
