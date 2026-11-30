@@ -14,7 +14,9 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         config = yaml.safe_load(stream)
     if not isinstance(config, dict) or not all(isinstance(key, str) for key in config):
         raise ValueError("Config must be a YAML mapping with string keys")
-    count_key = "num_rounds" if config.get("algorithm") == "alphazero" else "num_episodes"
+    if "num_rounds" in config:
+        raise ValueError("num_rounds is retired; use num_episodes for a cumulative completed-game budget")
+    count_key = "num_episodes"
     count = config.pop(count_key, None)
     if type(count) is not int or count < 1:
         raise ValueError(f"{count_key} must be a positive integer")
@@ -58,7 +60,7 @@ def main(argv: list[str] | None = None) -> None:
         trainer_kwargs, count = load_config(args.config)
         trainer_type = GameSelfPlayTrainer if trainer_kwargs["algorithm"] == "alphazero" else GameTrainer
         trainer = trainer_type(**trainer_kwargs)
-        trainer.train_multiple(count)
+        trainer.train_until(count)
     except (OSError, yaml.YAMLError, TypeError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 

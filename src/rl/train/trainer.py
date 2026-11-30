@@ -102,6 +102,13 @@ class EpisodicTrainer(Generic[Transition]):
                 self.save_results(plot=False)
         self.save_results()
 
+    def train_until(self, num_episodes: int):
+        if type(num_episodes) is not int or num_episodes < 1 or num_episodes < self.completed_episodes:
+            raise ValueError("num_episodes must be positive and at least the restored episode count")
+        remaining = num_episodes - self.completed_episodes
+        if remaining:
+            self.train_multiple(remaining)
+
     def _checkpoint_metadata(self) -> dict:
         return {}
 

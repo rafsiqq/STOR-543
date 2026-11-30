@@ -89,11 +89,11 @@ def test_checkpoint_resume_matches_uninterrupted_training(tmp_path, family):
     assert (tmp_path / 'split' / 'logs' / 'train_loss.csv').is_file()
 
 
-def test_cli_runs_and_resumes_additional_rounds(tmp_path):
+def test_cli_resumes_to_cumulative_episode_budget(tmp_path):
     output = tmp_path / 'run'
     path = tmp_path / 'training.yaml'
     config = {
-        'algorithm': 'alphazero', 'model': 'feedforward', 'save_path': str(output), 'num_rounds': 1,
+        'algorithm': 'alphazero', 'model': 'feedforward', 'save_path': str(output), 'num_episodes': 1,
         'seed': 543, 'batch_size': 4, 'updates_per_round': 2,
         'search_kwargs': {'max_simulations': 1},
         'replay_kwargs': {'capacity': 512, 'min_size': 4},
@@ -106,6 +106,7 @@ def test_cli_runs_and_resumes_additional_rounds(tmp_path):
     assert checkpoint['counters']['completed_rounds'] == 1
     assert checkpoint['learner']['updates'] == 2
     config['resume'] = True
+    config['num_episodes'] = 2
     path.write_text(yaml.safe_dump(config), encoding='utf-8')
     main([str(path)])
     checkpoint = torch.load(output / 'checkpoint.pt', weights_only=True)
@@ -162,12 +163,12 @@ def test_checkpoints_are_not_saved_during_or_after_a_failed_round(tmp_path, monk
 
 @pytest.mark.parametrize('change', [
     {'num_rounds': 0}, {'search_kwargs': []}, {'replay_kwargs': {'typo': 1}},
-    {'num_episodes': 1}, {'strategy_kwargs': {}},
+    {'num_rounds': 1}, {'strategy_kwargs': {}},
 ])
 def test_invalid_self_play_configs_fail_explicitly(tmp_path, change):
     path = tmp_path / 'invalid.yaml'
     path.write_text(yaml.safe_dump({
-        'save_path': str(tmp_path / 'run'), 'algorithm': 'alphazero', 'model': 'feedforward', 'num_rounds': 1,
+        'save_path': str(tmp_path / 'run'), 'algorithm': 'alphazero', 'model': 'feedforward', 'num_episodes': 1,
     } | change), encoding='utf-8')
     with pytest.raises((ValueError, TypeError)):
         options, _ = load_config(path)

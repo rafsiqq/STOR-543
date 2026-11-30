@@ -125,12 +125,15 @@ class GameSelfPlayTrainer:
     def learner_updates(self) -> int:
         return self.learner.updates
 
-    def run_train_round(self) -> dict[str, float]:
+    def run_train_round(self, *, games: int | None = None) -> dict[str, float]:
+        games = self.games_per_round if games is None else games
+        if type(games) is not int or not 1 <= games <= self.games_per_round:
+            raise ValueError("games must be positive and at most games_per_round")
         if self._running_round:
             raise RuntimeError("A self-play round is already running or failed before completion")
         self._running_round = True
         new_positions = 0
-        for _ in range(self.games_per_round):
+        for _ in range(games):
             if isinstance(self.collector.agent, MixedOpponentAgent):
                 self.collector.agent.start_episode()
             self.collector.reset()
@@ -170,7 +173,7 @@ class GameSelfPlayTrainer:
                     mean_losses[name] = mean_losses.get(name, 0.0) + metrics[name] / self.updates_per_round
         self.completed_rounds += 1
         summary = {
-            "round": float(self.completed_rounds), "new_positions": float(new_positions),
+            "round": float(self.completed_rounds), "games": float(games), "new_positions": float(new_positions),
             "replay_size": float(len(self.replay)), "updates": float(updates),
             "sampled_positions": float(updates * self.batch_size),
             "samples_per_new_position": updates * self.batch_size / new_positions if new_positions else 0.0,
@@ -186,6 +189,20 @@ class GameSelfPlayTrainer:
             self.run_train_round()
             if self.completed_rounds % self.checkpoint_interval == 0:
                 self.save_results(plot=False)
+        self.save_results()
+
+    def train_until(self, num_episodes: int):
+        if type(num_episodes) is not int or num_episodes < 1 or num_episodes < self.completed_episodes:
+            raise ValueError("num_episodes must be positive and at least the restored episode count")
+        if num_episodes == self.completed_episodes:
+            return
+        with tqdm(total=num_episodes, initial=self.completed_episodes) as progress:
+            while self.completed_episodes < num_episodes:
+                games = min(self.games_per_round, num_episodes - self.completed_episodes)
+                self.run_train_round(games=games)
+                progress.update(games)
+                if self.completed_rounds % self.checkpoint_interval == 0:
+                    self.save_results(plot=False)
         self.save_results()
 
     def _checkpoint_metadata(self) -> dict:
