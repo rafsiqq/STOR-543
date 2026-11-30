@@ -12,6 +12,7 @@ from src.game.learn import GameTransitionEncoder, ShapedTransitionEncoder
 from src.game.models import build_checkpoint_model, model_spec
 from src.game.models.specification import validate_spec
 from src.game.train.opponent import opponent_options
+from src.game.train.optimizer import configure_optimizer
 from src.rl.agent.selection import EpsilonGreedy, KLENTSampling, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import (
@@ -30,6 +31,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         device: str = "cpu",
         seed: int | None = None,
         learner_kwargs: dict | None = None,
+        optimizer: dict | None = None,
         strategy_kwargs: dict | None = None,
         model_kwargs: dict | None = None,
         environment_kwargs: dict | None = None,
@@ -63,6 +65,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             if pretrained["model_spec"] != spec:
                 raise ValueError("initial_model does not match the configured model")
             model.load_state_dict(pretrained["model"], strict=True)
+        learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         strategy_type = {
             "sarsa": EpsilonGreedy,
             "sarsa_lambda": EpsilonGreedy,
@@ -174,6 +177,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         return {
             "algorithm": self.algorithm,
             "model_spec": self.learner.model.spec,
+            **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
             **({"opponent_mode": self.opponent} if self.opponent is not None else {}),
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,

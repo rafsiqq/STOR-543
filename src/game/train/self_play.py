@@ -17,6 +17,7 @@ from src.game.models import build_model
 from src.game.models.specification import validate_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.game.train.opponent import opponent_options
+from src.game.train.optimizer import configure_optimizer
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
 from src.rl.log import Logger
@@ -40,6 +41,7 @@ class GameSelfPlayTrainer:
         search_kwargs: dict | None = None,
         replay_kwargs: dict | None = None,
         learner_kwargs: dict | None = None,
+        optimizer: dict | None = None,
         model_kwargs: dict | None = None,
         opponent: str | None = None,
         opponent_kwargs: dict | None = None,
@@ -77,6 +79,7 @@ class GameSelfPlayTrainer:
         if seed is not None:
             torch.manual_seed(seed)
         model = build_model("alphazero", model, device=device, **(model_kwargs or {}))
+        learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
         search = MonteCarloTreeSearch(self.search_config, GameSimulator(), adapter)
@@ -190,6 +193,7 @@ class GameSelfPlayTrainer:
         return {
             "algorithm": "alphazero",
             "model_spec": self.learner.model.spec,
+            **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
             **({"opponent_mode": self.opponent, "opponent": self.opponent_kwargs} if self.opponent is not None else {}),
             "win_count": WIN_COUNT,
             "reference_player": self.reference_player,
