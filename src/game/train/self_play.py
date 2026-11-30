@@ -18,6 +18,7 @@ from src.game.models.specification import validate_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.game.train.opponent import opponent_options
 from src.game.train.optimizer import configure_optimizer
+from src.game.train.initialization import initialize_model
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
 from src.rl.log import Logger
@@ -43,6 +44,7 @@ class GameSelfPlayTrainer:
         learner_kwargs: dict | None = None,
         optimizer: dict | None = None,
         model_kwargs: dict | None = None,
+        initial_model: str | None = None,
         opponent: str | None = None,
         opponent_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
@@ -80,6 +82,9 @@ class GameSelfPlayTrainer:
         if seed is not None:
             torch.manual_seed(seed)
         model = build_model("alphazero", model, device=device, **(model_kwargs or {}))
+        self.initial_model = initial_model
+        if initial_model is not None and not resume:
+            initialize_model(model, initial_model, device=device)
         learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
@@ -216,6 +221,7 @@ class GameSelfPlayTrainer:
         return {
             "algorithm": "alphazero",
             "model_spec": self.learner.model.spec,
+            **({"initial_model": self.initial_model} if self.initial_model is not None else {}),
             **({"checkpoint_episodes": list(self.checkpoint_episodes)} if self.checkpoint_episodes else {}),
             **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
             **({"opponent_mode": self.opponent, "opponent": self.opponent_kwargs} if self.opponent is not None else {}),

@@ -13,6 +13,7 @@ from src.game.models import build_checkpoint_model, model_spec
 from src.game.models.specification import validate_spec
 from src.game.train.opponent import opponent_options
 from src.game.train.optimizer import configure_optimizer
+from src.game.train.initialization import initialize_model
 from src.rl.agent.selection import EpsilonGreedy, KLENTSampling, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import (
@@ -62,10 +63,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         model = build_checkpoint_model(spec, algorithm=algorithm, device=device)
         self.initial_model = initial_model
         if initial_model is not None and not resume:
-            pretrained = torch.load(initial_model, map_location=device, weights_only=True)
-            if pretrained["model_spec"] != spec:
-                raise ValueError("initial_model does not match the configured model")
-            model.load_state_dict(pretrained["model"], strict=True)
+            initialize_model(model, initial_model, device=device)
         learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         strategy_type = {
             "sarsa": EpsilonGreedy,

@@ -1,6 +1,7 @@
 save_path: runs/pretrained/ppo/resnet.pt
 algorithm: ppo
 model: resnet
+dataset_path: runs/pretraining/tactical_dataset.pt
 games: 500
 validation_games: 50
 epochs: 8

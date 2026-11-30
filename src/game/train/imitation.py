@@ -2,53 +2,13 @@
 from pathlib import Path
 
 # external
-import numpy as np
 import torch
 from torch import Tensor, nn
 
 # internal
-from src.game.agent.tactical import stones_left_in_turn, tactical_scores
-from src.game.elements import GameAction
-from src.game.environment import GameEnvironment
-from src.game.models import GameObservationEncoder, build_model
-
-
-def tactical_examples(
-    games: int,
-    *,
-    max_noise: float = 0.5,
-    random_opening_stones: int = 0,
-    generator: torch.Generator | None = None,
-) -> tuple[Tensor, Tensor, Tensor]:
-    if type(games) is not int or games < 1:
-        raise ValueError("games must be a positive integer")
-    if not 0.0 <= max_noise <= 1.0:
-        raise ValueError("max_noise must lie between 0 and 1")
-    environment = GameEnvironment(random_opening_stones=random_opening_stones, generator=generator)
-    encoder = GameObservationEncoder()
-    states, targets, outcomes = [], [], []
-    for _ in range(games):
-        noise = max_noise * float(torch.rand((), generator=generator))
-        environment.reset()
-        players = []
-        while not environment.is_episode_over():
-            state = environment.get_current_state()
-            player = state.get_player_index()
-            scores = tactical_scores(state.board, player, stones_left_in_turn(int((state.board != 0).sum())))
-            best = scores == scores.max()
-            states.append(state)
-            targets.append(best / best.sum())
-            players.append(player)
-            choices = np.flatnonzero(state.board.reshape(-1) == 0 if torch.rand((), generator=generator) < noise else best)
-            choice = choices[int(torch.randint(choices.size, (1,), generator=generator))]
-            environment.step(GameAction.from_flattened_index(player, int(choice)))
-        winner = environment.get_current_state().get_win_index()
-        outcomes += [0.0 if winner is None else 1.0 if winner == player else -1.0 for player in players]
-    return (
-        encoder.encode_batch(states),
-        torch.tensor(np.array(targets), dtype=torch.float32),
-        torch.tensor(outcomes, dtype=torch.float32),
-    )
+from src.game.models import build_model
+from src.game.models.specification import required_roles
+from src.game.train.imitation_data import imitation_data, tactical_examples
 
 
 def imitation_losses(model: nn.Module, observations: Tensor, targets: Tensor, outcomes: Tensor) -> tuple[Tensor, Tensor, Tensor]:
@@ -78,16 +38,23 @@ def pretrain(
     device: str = "cpu",
     model_kwargs: dict | None = None,
     model: str | None = None,
+    dataset_path: str | Path | None = None,
 ) -> list[dict[str, float]]:
+    if set(required_roles(algorithm)) != {"policy", "value"}:
+        raise ValueError("Pretraining requires policy and value roles")
+    for name, count in {"epochs": epochs, "batch_size": batch_size, "games": games, "validation_games": validation_games}.items():
+        if type(count) is not int or count < 1:
+            raise ValueError(f"{name} must be a positive integer")
     destination = Path(save_path)
     if destination.exists():
         raise ValueError("Pretrained model already exists; choose a new save_path")
     torch.manual_seed(seed)
     generator = torch.Generator().manual_seed(seed)
     model = build_model(algorithm, model, device=device, **(model_kwargs or {}))
-    data_options = {"max_noise": max_noise, "random_opening_stones": random_opening_stones, "generator": generator}
-    train = [tensor.to(device) for tensor in tactical_examples(games, **data_options)]
-    validation = [tensor.to(device) for tensor in tactical_examples(validation_games, **data_options)]
+    data = imitation_data(dataset_path, games=games, validation_games=validation_games,
+                          max_noise=max_noise, random_opening_stones=random_opening_stones, seed=seed)
+    train = [tensor.to(device) for tensor in data["train"]]
+    validation = [tensor.to(device) for tensor in data["validation"]]
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     history = []
     for epoch in range(1, epochs + 1):
@@ -110,5 +77,8 @@ def pretrain(
         "model_spec": model.spec,
         "model": model.state_dict(),
         "history": history,
+        "dataset": {"identity": data["identity"], "generation": data["generation"]},
+        "pretraining": {"epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate,
+                        "value_loss_weight": value_loss_weight, "seed": seed, "optimizer": "Adam"},
     }, destination)
     return history
