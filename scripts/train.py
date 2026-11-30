@@ -22,8 +22,8 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         raise ValueError("save_path must be a nonempty string")
     if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "ppo", "klent", "alphazero"):
         raise ValueError("algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', 'ppo', 'klent', or 'alphazero'")
-    if "model" in config and config["model"] not in ("cnn", "feedforward"):
-        raise ValueError("model must be 'cnn' or 'feedforward'")
+    if "model" in config and config["model"] not in ("resnet", "feedforward"):
+        raise ValueError("model must be 'resnet' or 'feedforward'")
     allowed = {
         "save_path", "algorithm", "model", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",

@@ -15,7 +15,7 @@ from src.rl.experience import SearchBatch
 from src.rl.learn import SearchBatchLearner
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 def test_search_adapter_and_batch_update_with_independent_roles(family):
     model = build_model("alphazero", family)
     before = deepcopy(model.state_dict())

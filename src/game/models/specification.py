@@ -61,6 +61,7 @@ def resolved_spec(roles, family: str, settings: dict) -> dict:
         raise ValueError("roles must be distinct value, action_value, or policy names")
     return {
         "version": SPEC_VERSION,
+        **({"residual": {"kernel_size": 3, "activation": "relu", "normalization": "groupnorm_8_if_divisible_else_1", "input_planes": 4}} if family == "resnet" else {}),
         "family": family,
         "backbone": validate_backbone(family, settings),
         "roles": list(roles),
@@ -70,8 +71,8 @@ def resolved_spec(roles, family: str, settings: dict) -> dict:
         "observation": "own_opponent_next_turn_v1",
         "heads": {
             role: {
-                "type": "pooled_linear" if family == "cnn" and role == "value"
-                else "spatial" if family == "cnn" else "linear",
+                "type": "pooled_linear" if family in ("cnn", "resnet") and role == "value"
+                else "spatial" if family in ("cnn", "resnet") else "linear",
                 "output_dim": 1 if role == "value" else POLICY_OUT_DIM,
             }
             for role in roles

@@ -115,7 +115,7 @@ def test_legacy_numpy_run_is_not_silently_reused(tmp_path):
         GameTrainer(str(tmp_path), "sarsa", model="feedforward")
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 @pytest.mark.parametrize("algorithm", ["actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn"])
 def test_every_standard_method_accepts_both_families(tmp_path, family, algorithm):
     trainer = GameTrainer(str(tmp_path), algorithm, model=family, plot_metrics=False)

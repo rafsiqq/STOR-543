@@ -9,7 +9,7 @@ from src.game.constants import MODEL_IN_DIM
 from src.game.models import build_from_spec, build_model, model_spec
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 @pytest.mark.parametrize("role,field", [("policy", "policy_logits"), ("value", "values")])
 def test_actor_critic_branches_have_independent_parameters_and_gradients(family, role, field):
     model = build_model("actor_critic", family)

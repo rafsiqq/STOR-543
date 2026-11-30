@@ -13,7 +13,7 @@ from src.rl.experience import LearningTransition
 from src.rl.learn import DQN
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 def test_deep_dqn_updates_online_then_synchronizes_independent_target(family):
     model = build_model("dqn", family)
     learner = DQN(

@@ -12,6 +12,7 @@ from src.game.models.roles import ActionValueModel, PolicyModel, ValueModel
 @pytest.mark.parametrize("family,settings", [
     ("cnn", {"channels": [4], "kernel_size": 3, "activation": "relu"}),
     ("feedforward", {"hidden_dims": [8], "activation": "tanh"}),
+    ("resnet", {"channels": 4, "blocks": 1}),
 ])
 @pytest.mark.parametrize("model_type", [ValueModel, ActionValueModel, PolicyModel])
 @pytest.mark.parametrize("batch", [1, 3])
