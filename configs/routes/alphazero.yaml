@@ -1,6 +1,6 @@
 id: alphazero
 name: AlphaZero MCTS
-run_dir: runs/alphazero/feedforward
+run_dir: runs/alphazero/feedforward/self_play
 algorithm: alphazero
 board_sizes: [13]
 max_simulations: 64

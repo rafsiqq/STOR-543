@@ -1,6 +1,7 @@
 # builtin
 import argparse
 from pathlib import Path
+from time import perf_counter
 
 # external
 import yaml
@@ -63,7 +64,10 @@ def main(argv: list[str] | None = None) -> None:
         trainer_kwargs, count = load_config(args.config)
         trainer_type = GameSelfPlayTrainer if trainer_kwargs["algorithm"] == "alphazero" else GameTrainer
         trainer = trainer_type(**trainer_kwargs)
+        started = perf_counter()
         trainer.train_until(count)
+        print(f"games={trainer.completed_episodes} moves={trainer.environment_steps} "
+              f"updates={trainer.learner_updates} elapsed_seconds={perf_counter() - started:.2f}")
     except (OSError, yaml.YAMLError, TypeError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 

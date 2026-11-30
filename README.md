@@ -117,7 +117,7 @@ The `alphazero` route uses MCTS with the trained policy/value model. Its optiona
 `max_simulations` sets the inference search budget independently of training;
 omitting it uses the checkpoint's search budget. Evaluation chooses the most
 visited move without sampling or updating model weights. The example route is
-`POST /api/move/alphazero`, backed by `runs/alphazero/checkpoint.pt`.
+`POST /api/move/alphazero`, backed by `runs/alphazero/feedforward/self_play/checkpoint.pt`.
 
 ### Training
 
@@ -127,141 +127,176 @@ Run from the repository root:
 uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
+uv run python -m scripts.train configs/train/td_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
 uv run python -m scripts.train configs/train/ppo.yaml
 uv run python -m scripts.train configs/train/klent.yaml
+uv run python -m scripts.train configs/train/alphazero.yaml
 ```
 
-The first config trains actor-critic; the second trains one-step SARSA. The third
-trains SARSA(lambda) with accumulating eligibility traces and epsilon-greedy
-action selection. The fourth trains a convolutional DQN with epsilon-greedy
-online collection, replay, and a hard-synced target network. All use
-player-relative own-piece/opponent-piece observations, with no empty fraction.
-Policy logits and Q values follow row-major board indices.
-
-DQN treats each stone placement as one decision. Its initial CPU settings are in
-`configs/train/dqn.yaml`; replay warmup starts at 2,000 transitions, then one
-minibatch update runs every four newly stored transitions. The target network
-syncs every 500 gradient steps. Tune these values only after measuring runtime.
-For each sampled transition, DQN uses
-`target = reward + discount ** decision_steps * max_legal_target_q`; terminal
-and non-bootstrapped truncated rows use reward alone. It uses Huber loss and
-stores replay in checkpoints for resume continuity.
+There is one canonical training YAML per method. The first two select actor critic
+and one-step SARSA. All canonical runs start from random weights, train for 3,000
+completed games, and retain checkpoints at 1,000, 2,000, and 3,000 games.
 
 ```yaml
-save_path: runs/torch_sarsa
-num_episodes: 1000
+save_path: runs/sarsa/feedforward/self_play
 algorithm: sarsa
 model: feedforward
+opponent: self_play
+num_episodes: 3000
+checkpoint_episodes: [1000, 2000, 3000]
 device: cpu
 seed: 543
 resume: false
+optimizer:
+  name: sgd
+  learning_rate: 0.01
+  weight_decay: 0.0
+learner_kwargs:
+  discount: 0.99
 strategy_kwargs:
   epsilon: 0.2
 epsilon_min: 0.01
 epsilon_decay: 0.999
-learner_kwargs:
-  discount: 0.99
-  learning_rate: 0.01
 ```
 
-`learner_kwargs` configures the Torch learner, including optional gradient clipping
-with `max_grad_norm`. Actor-critic supports `value_loss_weight`; a single optimizer
-updates the combined policy and value loss. `strategy_kwargs` configures action
-selection (currently `epsilon` for SARSA, no options for policy sampling). Unknown
-options fail explicitly. SARSA epsilon decays once per completed episode under
-the trainer's schedule. Discounting advances once per player decision, including
-each placement within a two-stone turn.
+Change `model` to `resnet` to select the other backbone. Change `opponent` to
+`tactical` to train against the tactical player. When changing backbone, opponent,
+or other training settings, choose a distinct `save_path`; paths are not expanded
+automatically. Architecture settings live in `configs/models/feedforward.yaml`
+and `configs/models/resnet.yaml`, independently of the method. Feedforward uses
+configurable dense layers and activation. ResNet uses a four-plane 3x3 stem,
+GroupNorm/ReLU, and configurable residual-block count and width.
 
-Standardized training configs select `model: cnn` or `model: feedforward`, independently
-of the algorithm. Architecture settings live only in `configs/models/cnn.yaml`
-and `configs/models/feedforward.yaml`. The CNN uses same-size convolution layers;
-the feedforward network uses dense hidden layers. Both support `relu`, `tanh`,
-and `gelu` activations. DQN defaults to CNN in its example config; other examples
-select feedforward. Changing only `model` switches the backbone family.
+Models have three roles: `value`, `action_value`, and `policy`. TD(lambda) uses
+value; SARSA, SARSA(lambda), and DQN use action-value; actor critic, PPO, and
+AlphaZero use policy and value; KLENT uses policy and action-value. Each role
+owns an independent backbone and output head. ResNet policy/action-value heads
+produce one score per intersection; its value head pools spatial features and
+projects to a scalar. Feedforward uses linear output heads. Action indices are
+row-major. Roles share architecture settings without sharing parameter storage.
 
-Models have three roles: `value`, `action_value`, and `policy`. TD(lambda) requires
-value; SARSA, SARSA(lambda), and DQN require action-value; actor-critic, PPO, and
-AlphaZero require policy and value; KLENT requires policy and action-value. Each role owns an independent backbone and output head.
-Actor and critic use the same architecture settings with separate weights. A single
-optimizer can update both roles from their combined loss without sharing parameters.
+The common `optimizer` block supports `sgd`, `adam`, and `adamw`. Defaults remain
+method dependent:
 
-Checkpoints store a versioned, fully resolved model specification. Evaluation and
-browser routes reconstruct the saved architecture without reading the current
-model YAML. Resume requires the requested configuration to match the saved one,
-so changing a central model config requires a new training run. Standardized resume and
-`build_from_spec` reject legacy specifications. Existing configs without `model`
-retain their original architectures and checkpoint formats through the compatibility
-module in `src/game/models/legacy.py`. Evaluation and browser routes validate and
-load either complete format; weights are never converted between formats.
+| Methods | Optimizer |
+| --- | --- |
+| SARSA, actor critic, TD(lambda), SARSA(lambda) | SGD |
+| DQN, PPO, KLENT | Adam |
+| AlphaZero | AdamW |
 
-PPO and KLENT use their canonical `configs/train/ppo.yaml` and
-`configs/train/klent.yaml` configs. Select the backbone with `model`.
-`model_kwargs` remains available only for legacy configs that omit `model`.
+Eligibility-trace methods require plain SGD with zero momentum and weight decay.
+Optional optimizer settings are `momentum` for SGD, or `betas` and `eps` for Adam
+and AdamW. Keep optimizer-owned settings out of `learner_kwargs` when an optimizer
+block is present; duplicates are rejected. `learner_kwargs.max_grad_norm` controls
+optional gradient clipping. Discounts, traces, exploration, replay, PPO losses,
+and search budgets stay method specific. Canonical YAMLs record their initial
+learning rates explicitly; the resolver supplies method defaults when omitted.
+
+For architecture comparisons, hold method settings, opponent, seeds, and data
+budgets fixed within each method. Pretraining is a separate optional experiment.
+The command prints cumulative games, environment moves, and optimizer updates,
+plus elapsed seconds for this invocation. Equal game budgets can require different
+compute and update counts.
+
+`opponent: self_play` uses the learner on both seats. `opponent: tactical` assigns
+the learner a seeded random seat each game, with the tactical player controlling
+every move of the other seat. Only learner-owned decisions become learning
+samples. Tactical mode accepts optional `opponent_kwargs: {mistake_rate: 0.25}`;
+self-play accepts no opponent kwargs. Binary opponent configs reject legacy
+mixing/curriculum options instead of silently blending the modes.
+
+DQN uses epsilon-greedy collection, replay, Huber loss, and an independent frozen
+target model. Its canonical config warms replay up for 2,000 transitions, updates
+every four stored transitions, and syncs the target every 500 gradient steps.
+The target is `reward + discount ** decision_steps * max_legal_target_q`;
+terminal and non-bootstrapped truncated rows use reward alone. The target network
+is excluded from the optimizer. Each stone placement counts as one decision.
+
+#### Checkpoints and resume
+
+`num_episodes` is the target cumulative completed-game count for every method.
+With `resume: true`, a run saved at 1,000 continues to 3,000; it does not add 3,000
+more games. An equal target does no work, and a target below the restored count
+is rejected. Completed truncated episodes also count toward this budget.
+`num_rounds` has been retired with an explicit migration error.
+
+The canonical schedule retains full resumable snapshots:
+
+```text
+<save_path>/checkpoints/episode_1000.pt
+<save_path>/checkpoints/episode_2000.pt
+<save_path>/checkpoints/episode_3000.pt
+<save_path>/checkpoint.pt
+```
+
+`checkpoint.pt` is the latest state. Periodic saves also update it according to
+`checkpoint_interval`: episodes for standard trainers, rounds for AlphaZero.
+Retained snapshots are written atomically, are never overwritten by later states,
+and include model/optimizer state, replay or traces, counters, opponent state,
+RNG state, and logs. The final state is always saved; a final milestone is
+serialized once. DQN includes its target model and replay, whose capacity bounds
+checkpoint storage. CSV logs and optional plots live under `<save_path>/logs`;
+`plot_metrics: false` disables plots.
+
+Resume validates the saved model, opponent, optimizer, and milestone settings
+before restoring state. Changing a central
+model YAML requires a new run. Inference reconstructs the saved architecture
+without reading today's YAML. Supported old CNN and shared-head checkpoints
+retain their explicit compatibility loaders; weights are never reinterpreted as
+ResNet weights. Canonical configs use the new independent roles. Configs omitting
+`model` can still use the legacy construction path for old experiments.
+
+To evaluate a milestone from both seats:
+
+```bash
+uv run python -m scripts.evaluate --checkpoint runs/dqn/resnet/self_play/checkpoints/episode_1000.pt --opponent tactical
+```
+
+Browser routes accept either `run_dir` for its latest checkpoint, or `checkpoint`
+for a specific file, with paths relative to the project root:
+
+```yaml
+id: dqn_1000
+name: DQN at 1000 games
+algorithm: dqn
+checkpoint: runs/dqn/resnet/self_play/checkpoints/episode_1000.pt
+board_sizes: [13]
+```
 
 The observation encoder's two `next_turn` flags currently use
 `(stones // 2) % 2`, while the game turn rule is `((stones - 1) // 2) % 2`.
-Consequently, the flags are inverted when the stone count is even. This behavior
-is intentionally preserved so existing checkpoints keep their meaning. Any
-future correction must use a new observation-spec name rather than silently
-changing `own_opponent_next_turn_v1`, the explicit encoding name in unified specs.
-The network refactor preserves the existing encoding behavior.
-
-The online trainer collects one stone at a time, adapts per-player transitions,
-encodes them, and updates the learner. SARSA waits for the actual next action;
-actor-critic does not. Both players receive terminal credit. Other collection and
-fitting schedules can use the same collector, models, and decision interface.
-
-Checkpoints are saved every `checkpoint_interval` episodes (default 100) and at
-the end of `train_multiple()`. They include model/optimizer state, completed episode
-and update counts, RNG state, exploration state, learner temporal state, and logs.
-DQN checkpoints also include the target network and the full replay buffer for
-resume continuity. The example capacity of 25,000 is roughly 75 MiB per checkpoint,
-below GitHub's 100 MiB regular Git file-size limit. The replay capacity, rather than
-the episode count, bounds replay storage.
-Set `resume: true` to continue an existing checkpoint; `num_episodes` means that
-many **additional** episodes. Existing Torch checkpoints are never overwritten by
-an accidental fresh run. Resume is supported between episodes, not mid-episode.
-CSV logs and optional plots are written under `<save_path>/logs`; use
-`plot_metrics: false` to skip plots. Paths are relative to the working directory.
+The flags are inverted for even stone counts. This encoding behavior remains
+unchanged under the saved name `own_opponent_next_turn_v1`; a future correction
+must use a new observation-spec name.
 
 ### MCTS self-play training
 
-```bash
-uv run python -m scripts.train configs/train/alphazero.yaml
-```
-
-`algorithm: alphazero` selects `GameSelfPlayTrainer`. Each round collects
-`games_per_round` complete self-play games with unchanged network weights, stores
-the root search policies and player-relative outcomes in replay, then performs
-`updates_per_round` minibatch updates. Both players share the same policy/value
-model container, whose policy and value roles have independent weights.
-`model: cnn` or `model: feedforward` selects the same central architecture
-definitions used by every other method.
+`algorithm: alphazero` selects `GameSelfPlayTrainer`. Each round collects up to
+`games_per_round` completed games with fixed weights, stores search policies and
+player-relative outcomes in replay, then performs `updates_per_round` updates.
+Policy and value roles have independent weights. Both backbone selectors and
+both opponent selectors work with the same command and cumulative episode budget.
 
 `search_kwargs.max_simulations` controls search cost per placement.
 `replay_kwargs.capacity` limits stored positions, and `replay_kwargs.min_size`
-sets the warmup threshold. Fitting starts when replay contains at least both
-`min_size` and `batch_size` positions. Updates skipped during warmup are not
-carried forward. Sampling is uniform without replacement within each minibatch.
-Incomplete or truncated games do not supply outcome training targets.
+sets warmup. Fitting requires at least both `min_size` and `batch_size` positions;
+skipped updates are not carried forward. Sampling is uniform without replacement.
+Incomplete/truncated games supply no outcome targets. Collection samples root
+visits; evaluation selects the most visited move. Root noise and temperature
+schedules remain future extensions.
 
-Collection samples directly from root visits, while evaluation selects the most
-visited move. Root exploration noise and temperature schedules remain future
-extensions. Training uses masked policy cross-entropy plus weighted outcome MSE,
-with AdamW and optional gradient clipping configured through `learner_kwargs`.
+Rounds end early at a retained milestone or the final game budget, then run their
+configured updates before saving. Logs record each round's actual game count.
+This rule is deterministic across resume, including when milestones do not divide
+`games_per_round`. Keep the same milestone schedule in compared runs because it
+can affect update timing.
 
-`num_rounds` means additional rounds, including after `resume: true`.
-`checkpoint_interval` is measured in rounds. Checkpoints at completed round
-boundaries include the model, optimizer, replay, sampling and Torch RNG states,
-counters, and logs. Resume validates the architecture, rules, search, replay,
-learner, and collection/update schedule. An existing checkpoint is protected
-against accidental fresh-run overwrites.
-
-Logs include game lengths/outcomes, policy/value losses, replay size, generated
-and sampled position counts, and sampled examples per new position. Adjust
-`games_per_round`, `updates_per_round`, and `batch_size` together to control replay
-reuse. Short runs verify integration; measure playing strength separately.
+In tactical mode only search-controlled learner positions enter replay; tactical
+moves have no fabricated policy targets. MCTS simulations still use the existing
+search model rather than a tactical-opponent model. The loss combines masked
+policy cross-entropy and weighted outcome MSE, with the common optimizer block
+and learner-specific gradient clipping.
 
 ### Validation
 
@@ -274,8 +309,7 @@ Tests cover game rules, collection boundaries, per-player terminal credit,
 analytical learner updates, checkpoint continuation, configuration, and web
 inference. MCTS tests cover analytical selection/backups, perspective conversion,
 full-game collection, replay, batch losses, and self-play checkpoint continuation.
-Short runs check integration rather than learning quality. PPO still needs its
-own target construction and scheduling components.
+Short runs check integration rather than learning quality.
 
 ### Eligibility trace learners
 
@@ -353,86 +387,65 @@ It serves three purposes. In the browser it is the built-in **Tactical** player.
 For measurement, it is a much stricter benchmark than the random player:
 
 ```bash
-uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical
-uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical --mistake-rate 0.5
+uv run python -m scripts.evaluate --checkpoint runs/dqn/resnet/self_play/checkpoint.pt --opponent tactical
+uv run python -m scripts.evaluate --checkpoint runs/dqn/resnet/self_play/checkpoint.pt --opponent tactical --mistake-rate 0.5
 ```
 
-For training, add `opponent_kwargs` to an online training config:
+For training, select the opponent explicitly:
 
 ```yaml
+opponent: tactical
 opponent_kwargs:
-  type: tactical
-  rate: 0.5
   mistake_rate: 0.25
 ```
 
-`rate` is the share of episodes played against the opponent; the rest are
-self-play. In an opponent episode the learner is assigned Black or White at
-random and learns only from its own decisions. Opponent stones are part of the
-environment from the learner's view. Those episodes log `result_vs_opponent`
-(+1 win, 0 draw, -1 loss). Opponent choices draw from the trainer's seeded
-generator, so resuming continues exactly.
-
-By default the opponent plays every stone of its seat. `move_share` mixes at
-the level of single stones instead: each stone of the opposing seat comes from
-the opponent with that probability and from the learner's own policy otherwise.
-The learner still learns only from its own seat. A curriculum can raise the
-share as the learner improves:
-
-```yaml
-opponent_kwargs:
-  type: tactical
-  rate: 0.5
-  move_share: 0.1
-  max_move_share: 1.0
-  share_gain: 0.01
-  share_smoothing: 0.02
-  share_target: -0.2
-  share_floor: 0.9
-  share_floor_episodes: 5500
-```
-
-`move_share` is the larger of two values: a floor set by progress through the
-run and a share earned by results. The floor rises linearly from `move_share`
-to `share_floor` over the first `share_floor_episodes` episodes, so the
-opponent gets harder even if the learner stalls. For the earned share, the
-trainer keeps an exponential moving average of `result_vs_opponent`,
-starting at -1 and moving `share_smoothing` of the way to each new result. After
-every opponent episode, the earned share rises by `share_gain` times the amount by
-which that average exceeds `share_target`. A short lucky streak barely moves
-the average, a sustained lead raises the share faster the larger it is, and the
-share never falls. `opponent_move_share` and `smoothed_result_vs_opponent` are
-logged and saved in checkpoints.
+This uses a full tactical opposing seat in every game, randomizes the learner's
+seat, and learns only from its own decisions. Standard trainers log
+`result_vs_opponent` (+1 win, 0 draw, -1 loss). Opponent choices and state are
+included in seeded checkpoint continuation. Legacy configs without an explicit
+`opponent` selector can still use the old `type`, `rate`, and move-share curriculum
+options; historical settings are recorded in
+[the experiment reference](docs/legacy-training-experiments.md).
 
 ### Pretraining on the tactical player
 
-Self-play from random weights tends to settle on racing for six and never
-learns to block. Pretraining gives a policy-and-value model the tactical
-player's habits before reinforcement learning starts:
+Baseline comparisons start unpretrained. Optional supervised tactical imitation
+is available for policy/value methods (actor critic, PPO, and AlphaZero):
 
 ```bash
 uv run python -m scripts.pretrain configs/pretrain/tactical_imitation.yaml
 ```
 
-It plays tactical-against-tactical games in which each stone is replaced by a
-random one with a per-game probability drawn from 0 to `max_noise`, labels every
-position with the tactical player's best intersections, and fits the policy head
-to those labels and the value head to the game result. It prints held-out
-accuracy per epoch and writes the weights to `save_path`. Start any online
-training run from them with:
+The single example selects ResNet; change `model` to `feedforward` and choose a
+separate output `save_path` to pretrain feedforward. Keep `dataset_path` and its
+generation settings identical to compare architectures on exactly the same data.
+The first invocation creates a cached dataset; subsequent invocations verify its
+settings and fingerprint before reusing it. Changed generation settings require
+a new cache path. Training and held-out validation games use separate seeded
+generators, independently of network initialization.
+
+Games mix tactical preferred moves and random legal moves, with per-game noise
+up to `max_noise`. At each position the policy target distributes probability
+uniformly across the tactical scorer's best moves, even when a random move was
+played. The value target is the generated game's final outcome from the acting
+player's perspective. This is an observed noisy-game outcome, not an optimal-play
+value. Adam trains both backbones and heads with policy cross-entropy plus
+weighted value MSE. Action-value-only methods and KLENT are rejected before data
+generation because their roles do not match this loss.
+
+The output stores weights, the resolved architecture, validation history, dataset
+identity and generation settings, and the pretraining budget. Initialize a new
+matching training run with:
 
 ```yaml
 initial_model: runs/pretrained/ppo/resnet.pt
 ```
 
-`model_kwargs` must match the pretrained model.
-
-PPO can undo a pretrained policy quickly. For fine-tuning, use small steps
-(lower `learning_rate`, `clip_ratio`, `epochs`, and `entropy_weight`; larger
-`rollout_episodes`) and set `value_warmup_fits` in `learner_kwargs`: for that
-many rollouts PPO trains only the value loss, so advantage estimates are
-sensible before the policy starts to move. Keep `clip_fraction` in the logs
-well under 0.2.
+Both model family and resolved architecture must match. Initialization loads
+weights and starts a fresh RL optimizer; resume restores the full RL checkpoint.
+PPO and AlphaZero both support this initialization. Report pretraining data,
+epochs, and compute separately from the 3,000-game RL budget. Pretraining only
+ResNet would confound backbone effects with extra supervision.
 
 ### Reward shaping
 
@@ -459,50 +472,16 @@ Keep `scale` well below the win reward of one. Shaped runs are not directly
 comparable with unshaped runs, so label them. Logged `episode_reward` values are
 always the unshaped game results.
 
-### Compatible shared model architectures
+### Legacy architecture compatibility
 
-For existing configs that omit `model`, every algorithm can train on any compatible network. Add `model_kwargs` to a
-training config to choose one:
-
-```yaml
-model_kwargs:
-  architecture: resnet
-  channels: 32
-  blocks: 2
-```
-
-| Architecture | Heads | Options |
-| --- | --- | --- |
-| `linear` | policy, value, action value | none |
-| `conv_q` | action value only | none |
-| `conv_policy_q` | policy and action value | none |
-| `resnet` | policy, value, action value | `channels` (default 32), `blocks` (default 2) |
-| `restnet` | policy, value, action value | resnet options, plus `layers` (default 1), `attention_heads` (default 4) |
-
-Without `model_kwargs`, DQN uses `conv_q`, KLENT uses `conv_policy_q`, and other algorithms use `linear`,
-so existing configs and checkpoints are unchanged. The algorithm still decides
-which heads the network has. The canonical configs use the independent role models;
-these shared-head options are retained for legacy checkpoint compatibility.
-
-The residual network reads the usual flat observation and reshapes it into four
-board planes: own stones, opponent stones, and the two next-turn flags. A 3x3
-convolution stem feeds `blocks` residual blocks. Policy and action-value heads
-are 1x1 convolutions with one output per intersection in row-major order; the
-value head ends in `tanh`. Normalization is per sample (group norm), so
-single-transition online updates and batched updates behave the same.
-
-`restnet` adds self-attention after the residual blocks. Each intersection becomes
-one token with a learned position embedding; `layers` pre-norm Transformer encoder
-layers let every intersection attend to every other, and their output is added back
-to the residual features before the same heads. `channels` must be divisible by
-`attention_heads`. Dropout is disabled so training and evaluation outputs agree.
-
-Checkpoints record the architecture and its sizes. Web routes and
-`scripts/evaluate.py` rebuild the network from the checkpoint, so route configs
-need no architecture setting. Resuming requires the same `model_kwargs`.
-
-To add an architecture, write the module under `src/game/models/` and register
-its name and options in `src/game/models/construction.py`.
+New training configs select `feedforward` or `resnet`, with independent weights
+per role. Old shared-head `linear`, `conv_q`, `conv_policy_q`, `resnet`, and
+`restnet` architectures remain in the compatibility module for existing runs.
+ResTNet is not part of the new training selector. Evaluation and browser routes
+load either supported saved format; neither depends on current central configs.
+Old YAML variant settings are archived in
+[historical training experiments](docs/legacy-training-experiments.md), rather
+than maintained as parallel training files. Saved run artifacts are preserved.
 
 ### Proximal policy optimization
 
@@ -566,7 +545,7 @@ its own analytical target/loss tests and boundary tests before assessing win rat
 To compare any trained model against the uniform-random player from both seats:
 
 ```bash
-uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20
+uv run python -m scripts.evaluate --checkpoint runs/dqn/resnet/self_play/checkpoint.pt --games 20
 uv run python -m scripts.evaluate --algorithm klent --checkpoint runs/klent/checkpoint.pt --games 20
 ```
 

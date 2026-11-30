@@ -1,5 +1,5 @@
 id: klent
 name: KLENT
-run_dir: runs/klent
+run_dir: runs/klent/feedforward/self_play
 algorithm: klent
 board_sizes: [13]

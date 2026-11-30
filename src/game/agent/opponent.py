@@ -6,7 +6,6 @@ import torch
 from torch import nn
 
 # internal
-from src.game.agent.agent import GameAgent
 from src.game.collect import GameTrajectoryAdapter, GameTransition
 from src.game.elements import GameState
 from src.rl.agent.agent import Agent

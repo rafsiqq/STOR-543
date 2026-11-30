@@ -15,7 +15,7 @@ from src.game.train import GameSelfPlayTrainer, GameTrainer
 from src.rl.experience import Decision
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 @pytest.mark.parametrize("algorithm", ["dqn", "sarsa", "sarsa_lambda", "actor_critic", "alphazero", "ppo", "klent"])
 def test_routes_reconstruct_saved_architecture_without_current_yaml(tmp_path, monkeypatch, family, algorithm):
     run_dir = tmp_path / "run"

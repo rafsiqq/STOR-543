@@ -36,13 +36,16 @@ class RouteConfig(BaseModel):
 
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
-    run_dir: Path
+    run_dir: Path | None = None
+    checkpoint: Path | None = None
     algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'klent', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
     max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
     @model_validator(mode='after')
     def validate_model_board_size(self):
+        if (self.run_dir is None) == (self.checkpoint is None):
+            raise ValueError('Specify exactly one of run_dir or checkpoint')
         if self.board_sizes != [BOARD_SIZE]:
             raise ValueError(f'The current model architecture requires board_sizes: [{BOARD_SIZE}]')
         if self.max_simulations is not None and self.algorithm != 'alphazero':
@@ -53,10 +56,10 @@ class RouteConfig(BaseModel):
 class ModelMethod:
     def __init__(self, config: RouteConfig):
         self.config = config
-        run_dir = config.run_dir
-        if not run_dir.is_absolute():
-            run_dir = PROJECT_ROOT / run_dir
-        checkpoint = load_checkpoint(run_dir / 'checkpoint.pt')
+        checkpoint_path = config.checkpoint if config.checkpoint is not None else config.run_dir / 'checkpoint.pt'
+        if not checkpoint_path.is_absolute():
+            checkpoint_path = PROJECT_ROOT / checkpoint_path
+        checkpoint = load_checkpoint(checkpoint_path)
         metadata = checkpoint['metadata']
         if config.algorithm == 'alphazero':
             if metadata['win_count'] != WIN_COUNT:

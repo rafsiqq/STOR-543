@@ -78,7 +78,7 @@ def evaluate(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate a trained model against a random or tactical opponent from both seats")
-    parser.add_argument("--checkpoint", type=Path, default=Path("runs/dqn/checkpoint.pt"))
+    parser.add_argument("--checkpoint", type=Path, default=Path("runs/dqn/resnet/self_play/checkpoint.pt"))
     parser.add_argument("--algorithm", help="Require the checkpoint to match this algorithm")
     parser.add_argument("--games", type=int, default=20)
     parser.add_argument("--seed", type=int, default=543)

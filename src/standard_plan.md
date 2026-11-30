@@ -10,7 +10,7 @@
 - A game means one completed episode, including an episode ended by the configured truncation rule. Environment moves, optimizer updates, and AlphaZero rounds remain separate counters.
 - Optimization uses a common configuration format, with method-specific defaults and restrictions.
 
-This document describes planned changes; the examples below are the target interface.
+All eleven implementation steps are complete. The examples below describe the implemented interface; see `README.md` for usage.
 
 ## Target configuration
 
@@ -100,7 +100,7 @@ The current pretraining path is supervised tactical imitation, implemented in `s
 - Train with Adam on policy cross-entropy plus weighted value mean-squared error. This updates the backbone and both heads.
 - Save the resulting weights, architecture spec, and validation history. Standard training's `initial_model` loads matching weights and starts a fresh RL optimizer; this is initialization rather than a resumable pretraining checkpoint.
 
-The existing ResNet pretraining YAML requests 500 training games, 50 validation games, eight epochs, up to 50% random-move noise, and eight random opening stones. Pretraining is not intrinsically specific to ResNet: the Python function already accepts a model-family selector. Its loss currently requires policy and value outputs, so it does not directly support action-value-only methods or KLENT's policy/action-value role combination.
+The consolidated pretraining example requests 500 training games, 50 validation games, eight epochs, up to 50% random-move noise, and eight random opening stones. Pretraining is not intrinsically specific to ResNet: the Python function accepts a model-family selector. Its loss requires policy and value outputs, so it does not directly support action-value-only methods or KLENT's policy/action-value role combination.
 
 Use random initialization for the main feedforward-versus-ResNet comparison. Pretraining only ResNet would confound architecture with extra tactical supervision and training compute. Keep pretraining optional as a separately labeled experiment for both backbones, initially for policy/value methods only. Use the same generated training/validation positions, targets, seeds, and data budget for each backbone; report pretraining and RL budgets separately. Generate or cache one dataset rather than relying on architecture-dependent RNG consumption to reproduce the same examples.
 
@@ -238,3 +238,16 @@ Implement in order. Keep each step focused, run its relevant checks, and commit 
 - Canonical training YAMLs replace the redundant architecture/opponent/experiment variants, with active references updated and saved runs preserved.
 - Baseline backbone comparisons start unpretrained; optional tactical imitation uses matched data and separate budget reporting for both backbones.
 - Focused checks pass before each implementation commit, followed by the final regression suite.
+
+## Implementation verification
+
+- Each of the eleven steps was verified and committed separately.
+- Full Python suite: 875 passed.
+- Frontend tests: 9 passed.
+- All 38 changed Python files passed syntax and import-header checks.
+- Milestone tests cover exact saved counters, unchanged retained snapshots, interrupted/resumed equivalence, both backbones, both opponent modes, and shortened AlphaZero rounds.
+- Canonical-config smoke tests cover all eight methods with both backbones and opponents.
+- Consumer tests cover saved-spec inference without current YAMLs and retained milestone loading in evaluation and browser routes.
+- Pretraining tests cover shared dataset identity, cached-data validation, supported roles, independent role updates, and fresh RL optimizer state.
+
+Historical YAML variants are recorded in `docs/legacy-training-experiments.md`. Canonical baseline configs remain unpretrained. These checks verify integration and continuation, not playing strength or the result of a full 3,000-game experiment.

@@ -18,7 +18,7 @@ def make_checkpoint(path, algorithm="dqn", family="feedforward"):
     return trainer.checkpoint_path
 
 
-@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+@pytest.mark.parametrize("family", ["cnn", "feedforward", "resnet"])
 @pytest.mark.parametrize("algorithm", ["dqn", "sarsa", "sarsa_lambda", "actor_critic", "ppo", "klent"])
 def test_evaluate_plays_from_both_seats_and_counts_results(tmp_path, family, algorithm, monkeypatch):
     checkpoint = make_checkpoint(tmp_path / algorithm, algorithm=algorithm, family=family)
