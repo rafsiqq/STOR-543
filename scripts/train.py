@@ -27,7 +27,7 @@ def load_config(path: str | Path) -> tuple[dict, int]:
     allowed = {
         "save_path", "algorithm", "model", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
-        "model_kwargs", "environment_kwargs", "opponent_kwargs", "shaping_kwargs", "initial_model",
+        "model_kwargs", "environment_kwargs", "opponent", "opponent_kwargs", "shaping_kwargs", "initial_model",
     }
     if config["algorithm"] == "alphazero":
         allowed = {

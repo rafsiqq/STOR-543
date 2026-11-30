@@ -11,6 +11,7 @@ from src.game.environment import GameEnvironment
 from src.game.learn import GameTransitionEncoder, ShapedTransitionEncoder
 from src.game.models import build_checkpoint_model, model_spec
 from src.game.models.specification import validate_spec
+from src.game.train.opponent import opponent_options
 from src.rl.agent.selection import EpsilonGreedy, KLENTSampling, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import (
@@ -33,6 +34,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         model_kwargs: dict | None = None,
         environment_kwargs: dict | None = None,
         opponent_kwargs: dict | None = None,
+        opponent: str | None = None,
         shaping_kwargs: dict | None = None,
         initial_model: str | None = None,
         epsilon_min: float = 0.01,
@@ -109,7 +111,8 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         self.epsilon_decay = epsilon_decay
         self.environment_kwargs = dict(environment_kwargs or {})
         environment = GameEnvironment(**self.environment_kwargs, generator=generator)
-        self.opponent_kwargs = dict(opponent_kwargs or {})
+        self.opponent = opponent
+        self.opponent_kwargs = opponent_options(opponent, opponent_kwargs)
         self.shaping_kwargs = dict(shaping_kwargs or {})
         transition_encoder = GameTransitionEncoder()
         if self.shaping_kwargs:
@@ -171,6 +174,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         return {
             "algorithm": self.algorithm,
             "model_spec": self.learner.model.spec,
+            **({"opponent_mode": self.opponent} if self.opponent is not None else {}),
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
         } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {}) | (
