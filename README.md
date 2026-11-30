@@ -128,6 +128,7 @@ uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
+uv run python -m scripts.train configs/train/dqn_ddqn.yaml
 uv run python -m scripts.train configs/train/ppo.yaml
 uv run python -m scripts.train configs/train/klent.yaml
 ```
@@ -189,6 +190,11 @@ the end of `train_multiple()`. They include model/optimizer state, completed epi
 and update counts, RNG state, exploration state, learner temporal state, and logs.
 DQN checkpoints also include the target network and the full replay buffer for
 resume continuity. The example capacity of 25,000 is roughly 75 MiB per checkpoint,
+
+`configs/train/dqn_ddqn.yaml` uses Double DQN: the online network selects the
+best legal next action and the target network evaluates it. It also clips
+training targets to `[-1, 1]`; checkpoint state records both options so runs
+cannot silently resume with different algorithm settings. The example capacity of 25,000 is roughly 75 MiB per checkpoint,
 below GitHub's 100 MiB regular Git file-size limit. The replay capacity, rather than
 the episode count, bounds replay storage.
 Set `resume: true` to continue an existing checkpoint; `num_episodes` means that

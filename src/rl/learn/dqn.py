@@ -31,6 +31,8 @@ class DQN(Learner):
         bootstrap_on_truncation: bool = True,
         seed: int | None = None,
         optimizer: Optimizer | None = None,
+        double_q: bool = False,
+        target_clip: float | None = None,
     ):
         integer_options = {
             "batch_size": batch_size,
@@ -49,6 +51,9 @@ class DQN(Learner):
             raise ValueError("Learning rate must be finite and positive")
         if seed is not None and type(seed) is not int:
             raise ValueError("seed must be an integer or null")
+        if type(double_q) is not bool:
+            raise ValueError("double_q must be a boolean")
+        self._validate_target_clip(target_clip)
 
         parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
         selected_optimizer = optimizer if optimizer is not None else Adam(parameters, lr=learning_rate)
@@ -74,6 +79,8 @@ class DQN(Learner):
         self.warmup_transitions = warmup_transitions
         self.update_every = update_every
         self.target_update_interval = target_update_interval
+        self.double_q = double_q
+        self.target_clip = target_clip
         self._stored = 0
         self._gradient_steps = 0
 
@@ -141,11 +148,30 @@ class DQN(Learner):
                 or next_prediction.action_values.shape[1] != batch["next_legal_mask"].shape[1]
             ):
                 raise ValueError("DQN target model must return batched action values")
-            next_values = next_prediction.action_values.masked_fill(
-                ~batch["next_legal_mask"], -torch.inf
-            ).max(dim=1).values
+            if self.double_q:
+                online_prediction: Prediction = self.model(batch["next_observation"])
+                if (
+                    online_prediction.action_values is None
+                    or online_prediction.action_values.ndim != 2
+                    or online_prediction.action_values.shape[1] != batch["next_legal_mask"].shape[1]
+                ):
+                    raise ValueError("Double DQN model must return batched action values")
+                best_actions = online_prediction.action_values.masked_fill(
+                    ~batch["next_legal_mask"], -torch.inf
+                ).argmax(dim=1, keepdim=True)
+                next_values = next_prediction.action_values.gather(
+                    1, best_actions
+                ).squeeze(1)
+            else:
+                next_values = next_prediction.action_values.masked_fill(
+                    ~batch["next_legal_mask"], -torch.inf
+                ).max(dim=1).values
             next_values = torch.where(bootstrap, next_values, torch.zeros_like(next_values))
             targets = batch["reward"] + self.discount ** batch["decision_steps"] * next_values
+            target_clamped = torch.zeros((), device=targets.device)
+            if self.target_clip is not None:
+                target_clamped = (targets.abs() > self.target_clip).float().mean()
+                targets = targets.clamp(-self.target_clip, self.target_clip)
 
         loss = F.smooth_l1_loss(q_values, targets)
         gradient_norm = self._apply_loss(loss)
@@ -160,6 +186,7 @@ class DQN(Learner):
             "target": float(targets.mean().item()),
             "gradient_norm": gradient_norm,
             "buffer_size": float(len(self.replay)),
+            "target_clamped": float(target_clamped.item()),
         }
 
     def state_dict(self) -> dict[str, Any]:
@@ -175,12 +202,23 @@ class DQN(Learner):
             "warmup_transitions": self.warmup_transitions,
             "update_every": self.update_every,
             "target_update_interval": self.target_update_interval,
+            "double_q": self.double_q,
+            "target_clip": self.target_clip,
         })
         return state
 
     def load_state_dict(self, state: dict[str, Any]):
         if state.get("buffer_capacity") != self.buffer_capacity:
             raise ValueError("Checkpoint replay capacity does not match")
+        double_q = state.get("double_q", False)
+        if type(double_q) is not bool:
+            raise ValueError("Invalid DQN checkpoint double_q")
+        target_clip = state.get("target_clip")
+        self._validate_target_clip(target_clip)
+        if double_q != self.double_q:
+            raise ValueError("Checkpoint Double DQN setting does not match")
+        if target_clip != self.target_clip:
+            raise ValueError("Checkpoint target_clip setting does not match")
         restored = {
             name: state.get(name)
             for name in (
@@ -216,3 +254,13 @@ class DQN(Learner):
         self.target_update_interval = restored["target_update_interval"]
         self._stored = stored
         self._gradient_steps = gradient_steps
+
+    @staticmethod
+    def _validate_target_clip(target_clip: float | None):
+        if target_clip is not None and (
+            isinstance(target_clip, bool)
+            or not isinstance(target_clip, (int, float))
+            or not isfinite(target_clip)
+            or target_clip <= 0
+        ):
+            raise ValueError("target_clip must be finite and positive or null")
