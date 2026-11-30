@@ -35,6 +35,7 @@ class GameSelfPlayTrainer:
         search_kwargs: dict | None = None,
         replay_kwargs: dict | None = None,
         learner_kwargs: dict | None = None,
+        model_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
         plot_metrics: bool = False,
         resume: bool = False,
@@ -68,7 +69,8 @@ class GameSelfPlayTrainer:
             raise ValueError("batch_size must not exceed replay capacity")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model("actor_critic", device=device)
+        self.model_spec = model_spec("actor_critic", **(model_kwargs or {}))
+        model = build_model("actor_critic", device=device, **(model_kwargs or {}))
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
         search = MonteCarloTreeSearch(self.search_config, GameSimulator(), adapter)
@@ -169,7 +171,7 @@ class GameSelfPlayTrainer:
         optimizer = self.learner.optimizer
         return {
             "algorithm": "alphazero",
-            "model_spec": model_spec("actor_critic") | {
+            "model_spec": self.model_spec | {
                 "observation": "own_opponent_next_turn_v1", "input_dim": MODEL_IN_DIM,
             },
             "win_count": WIN_COUNT,

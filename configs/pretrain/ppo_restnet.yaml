@@ -1,0 +1,16 @@
+save_path: runs/pretrained/ppo_restnet.pt
+algorithm: ppo
+games: 500
+validation_games: 50
+epochs: 8
+batch_size: 256
+learning_rate: 0.001
+max_noise: 0.5
+random_opening_stones: 8
+seed: 543
+model_kwargs:
+  architecture: restnet
+  channels: 32
+  blocks: 2
+  layers: 1
+  attention_heads: 4

@@ -10,13 +10,13 @@ import yaml
 from fastapi.testclient import TestClient
 
 # internal
-from scripts.evaluate import evaluate
+from scripts.evaluate import evaluate, main as evaluate_main
 from scripts.train import load_config, main
 from src.display.server import create_app
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
 from src.game.elements import GameAction, GameState
-from src.game.models import GameConvPolicyQModel, build_model, model_spec
+from src.game.models import GameConvPolicyQModel, build_model, model_spec, spec_options
 from src.game.train import GameTrainer
 from src.rl.agent.selection import KLENTSampling
 from src.rl.experience import Decision
@@ -58,6 +58,39 @@ def test_model_spec_and_heads():
 def test_model_capacity_matches_the_dqn_trunk():
     klent, dqn = build_model("klent"), build_model("dqn")
     assert [p.shape for p in klent.trunk.parameters()] == [p.shape for p in dqn.trunk.parameters()]
+
+
+@pytest.mark.parametrize("options", [
+    {},
+    {"architecture": "linear"},
+    {"architecture": "resnet", "channels": 8, "blocks": 1},
+    {"architecture": "restnet", "channels": 8, "blocks": 1, "layers": 1, "attention_heads": 2},
+])
+def test_architectures_train_resume_and_load_routes(tmp_path, scripted, options):
+    output = tmp_path / "run"
+    kwargs = {"model_kwargs": options, "learner_kwargs": {"buffer_size": 12, "batch_size": 6}}
+    built = trainer(output, **kwargs)
+    built.run_train_episode()
+    assert built.learner_updates == 1
+    built.save_results()
+    resumed = trainer(output, resume=True, **kwargs)
+    assert model_spec("klent", **spec_options(built.model_spec)) == built.model_spec
+    for name, value in built.learner.model.state_dict().items():
+        torch.testing.assert_close(resumed.learner.model.state_dict()[name], value, rtol=0, atol=0)
+    routes = tmp_path / "routes"
+    routes.mkdir()
+    (routes / "klent.yaml").write_text(yaml.safe_dump({
+        "id": "klent", "name": "KLENT", "run_dir": str(output), "algorithm": "klent",
+        "board_sizes": [BOARD_SIZE],
+    }), encoding="utf-8")
+    with TestClient(create_app(routes)) as client:
+        methods = client.get("/api/methods").json()
+        method = next(method for method in methods if method["id"] == "klent")
+        assert method["method"] == "KLENT"
+        assert method["network"] == {
+            "conv_policy_q": "Convolutional", "linear": "Linear", "resnet": "ResNet", "restnet": "ResTNet",
+        }[built.model_spec["architecture"]]
+    assert sum(evaluate(built.checkpoint_path, games=2).values()) == 2
 
 
 def test_example_config_constructs_klent_with_shared_regularization(tmp_path):
@@ -183,11 +216,17 @@ def test_evaluate_rejects_mismatched_checkpoints(tmp_path):
     klent = make_checkpoint(tmp_path / "klent")
     dqn = make_checkpoint(tmp_path / "dqn", algorithm="dqn")
     with pytest.raises(ValueError, match="compatible DQN"):
-        evaluate(klent, games=2)
+        evaluate(klent, games=2, algorithm="dqn")
     with pytest.raises(ValueError, match="compatible KLENT"):
         evaluate(dqn, games=2, algorithm="klent")
     with pytest.raises(ValueError, match="algorithm"):
-        evaluate(klent, games=2, algorithm="sarsa")
+        evaluate(klent, games=2, algorithm="unknown")
+
+
+def test_evaluate_cli_accepts_explicit_algorithm(tmp_path, capsys):
+    checkpoint = make_checkpoint(tmp_path / "klent")
+    evaluate_main(["--checkpoint", str(checkpoint), "--algorithm", "klent", "--games", "2"])
+    assert "games=2" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("player", [1, -1])

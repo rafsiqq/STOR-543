@@ -12,7 +12,7 @@ from src.game.agent import GameAgent
 from src.game.elements import GameAction
 from src.game.train import GameTrainer
 from src.rl.experience import Decision
-from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda
+from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, ProximalPolicyOptimization, SARSALambda
 
 
 @pytest.mark.parametrize("filename,learner", [
@@ -20,6 +20,7 @@ from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda
     ("one_step_td_action_value.yaml", OneStepSARSA),
     ("sarsa_lambda.yaml", SARSALambda),
     ("dqn.yaml", DQN),
+    ("ppo.yaml", ProximalPolicyOptimization),
 ])
 def test_example_configs_construct_expected_components(tmp_path, filename, learner):
     config_path = Path(__file__).resolve().parents[2] / "configs" / "train" / filename

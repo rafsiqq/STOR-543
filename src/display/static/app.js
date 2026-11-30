@@ -1,26 +1,44 @@
 import { createGame, placeStone, statusLine } from "./game.js";
 
 let METHODS = {};
+let GROUPS = {};
 
 const LETTERS = "ABCDEFGHJKLMNOPQRST";
 const board = document.querySelector("#board");
 const error = document.querySelector("#error");
 const reset = document.querySelector("#reset");
 const size = document.querySelector("#size");
-const selectors = {
-  1: document.querySelector("#black-method"),
-  [-1]: document.querySelector("#white-method"),
+const pickers = {
+  1: { method: document.querySelector("#black-method"), network: document.querySelector("#black-network") },
+  [-1]: { method: document.querySelector("#white-method"), network: document.querySelector("#white-network") },
 };
 let state = createGame(Number(size.value));
 let busy = false;
 let ready = false;
 
-for (const select of Object.values(selectors)) {
-  select.addEventListener("change", () => {
-    error.hidden = true;
-    render();
-    playComputerTurns();
-  });
+const selected = (player) => METHODS[pickers[player].network.value];
+const supportsSize = (id) => METHODS[id].board_sizes.includes(state.size);
+
+function fillNetworks(picker) {
+  const ids = GROUPS[picker.method.value];
+  const shared = (network) => ids.filter(id => METHODS[id].network === network).length > 1;
+  picker.network.replaceChildren();
+  for (const id of ids) {
+    const { name, network } = METHODS[id];
+    picker.network.add(new Option(network === null ? "No network" : shared(network) ? `${network} · ${name}` : network, id));
+  }
+  picker.network.value = ids.find(supportsSize) ?? ids[0];
+}
+
+for (const picker of Object.values(pickers)) {
+  picker.method.addEventListener("change", () => fillNetworks(picker));
+  for (const select of Object.values(picker)) {
+    select.addEventListener("change", () => {
+      error.hidden = true;
+      render();
+      playComputerTurns();
+    });
+  }
 }
 
 async function initializeMethods() {
@@ -30,17 +48,23 @@ async function initializeMethods() {
     METHODS = Object.fromEntries((await response.json()).map(method => [method.id, method]));
   } catch (cause) {
     // Local human play remains usable if method discovery is unavailable.
-    METHODS = { human: { name: 'Human', input: 'human', board_sizes: Array.from({ length: 19 }, (_, i) => i + 1) } };
+    METHODS = { human: {
+      name: 'Human', input: 'human', method: 'Human', network: null,
+      board_sizes: Array.from({ length: 19 }, (_, i) => i + 1),
+    } };
     error.textContent = cause.message;
     error.hidden = false;
   }
-  for (const select of Object.values(selectors)) {
-    for (const [id, method] of Object.entries(METHODS)) {
-      const label = method.board_sizes.length === 1
-        ? `${method.name} (${method.board_sizes[0]} × ${method.board_sizes[0]})` : method.name;
-      select.add(new Option(label, id));
+  GROUPS = {};
+  for (const [id, method] of Object.entries(METHODS)) (GROUPS[method.method] ??= []).push(id);
+  for (const picker of Object.values(pickers)) {
+    for (const [name, ids] of Object.entries(GROUPS)) {
+      const sizes = new Set(ids.flatMap(id => METHODS[id].board_sizes));
+      const only = sizes.size === 1 ? [...sizes][0] : null;
+      picker.method.add(new Option(only ? `${name} (${only} × ${only})` : name, name));
     }
-    select.value = 'human';
+    picker.method.value = 'Human';
+    fillNetworks(picker);
   }
   ready = true;
   render();
@@ -58,13 +82,13 @@ async function request(route, body) {
 }
 
 async function playComputerTurns() {
-  if (!ready || busy || state.done || METHODS[selectors[state.current_player].value].input === "human") return;
+  if (!ready || busy || state.done || selected(state.current_player).input === "human") return;
   busy = true;
   error.hidden = true;
   render();
   try {
     while (!state.done) {
-      const method = METHODS[selectors[state.current_player].value];
+      const method = selected(state.current_player);
       if (method.input === "human") break;
       const result = await request(method.route, {
         board: state.board,
@@ -88,19 +112,25 @@ function render() {
   board.setAttribute("aria-busy", String(busy));
   reset.disabled = busy || !ready;
   size.disabled = busy || !ready;
-  for (const select of Object.values(selectors)) {
-    select.disabled = busy || !ready;
-    for (const option of select.options) {
-      option.disabled = !METHODS[option.value].board_sizes.includes(state.size);
+  for (const picker of Object.values(pickers)) {
+    for (const option of picker.method.options) option.disabled = !GROUPS[option.value].some(supportsSize);
+    if (picker.method.selectedOptions[0]?.disabled) {
+      picker.method.value = 'Human';
+      fillNetworks(picker);
     }
-    if (select.selectedOptions[0]?.disabled) select.value = 'human';
+    for (const option of picker.network.options) option.disabled = !supportsSize(option.value);
+    if (picker.network.selectedOptions[0]?.disabled) {
+      picker.network.value = GROUPS[picker.method.value].find(supportsSize);
+    }
+    picker.method.disabled = busy || !ready;
+    picker.network.disabled = busy || !ready || picker.network.options.length < 2;
   }
   document.querySelector("#status").textContent = statusLine(state);
   document.querySelector("#move-count").textContent = `${state.move_count} ${state.move_count === 1 ? "stone" : "stones"} played`;
   const indicator = document.querySelector("#turn-stone");
   indicator.className = `turn-stone ${state.current_player === 1 ? "black" : "white"}`;
   indicator.hidden = state.done;
-  const method = METHODS[selectors[state.current_player].value];
+  const method = selected(state.current_player);
 
   // Reuse cells so placing stones preserves keyboard focus.
   if (board.children.length !== state.size ** 2) {
@@ -146,7 +176,7 @@ function render() {
 board.addEventListener("click", (event) => {
   const point = event.target.closest("button[data-action]");
   if (!point || point.disabled || busy || !state || state.done) return;
-  const method = METHODS[selectors[state.current_player].value];
+  const method = selected(state.current_player);
   if (method.input !== "human") return;
   try {
     placeStone(state, Number(point.dataset.action));

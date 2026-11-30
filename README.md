@@ -98,7 +98,7 @@ algorithm: actor_critic
 board_sizes: [13]
 ```
 
-`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `klent`, or `alphazero`. `run_dir` is relative to the repository
+`algorithm` is `actor_critic`, `sarsa`, `sarsa_lambda`, `dqn`, `ppo`, `klent`, or `alphazero`. `run_dir` is relative to the repository
 root or absolute. Models load from `<run_dir>/checkpoint.pt`; train the configured example
 runs before starting the server with the default route directory. Invalid configs and missing or incompatible checkpoints are reported with their
 route-config filenames and skipped; the remaining routes stay available. Old NumPy
@@ -109,8 +109,7 @@ Each route exposes `/api/move/<id>`. IDs must be unique; `human` and `random` ar
 reserved. Trained models require the configured `BOARD_SIZE` (currently 13),
 while built-in players support sizes 1–19. Inference converts browser players
 `1`/`-1` to game players `1`/`2`, checks the board's authoritative turn, and uses
-greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, and
-KLENT (greedy on its policy head).
+greedy evaluation with legal masking for actor-critic, SARSA, SARSA(lambda), DQN, PPO, and KLENT (greedy on its policy head).
 Cached models are never trained by requests;
 restart the server to load a newer checkpoint.
 
@@ -129,6 +128,7 @@ uv run python -m scripts.train configs/train/one_step_actor_critic.yaml
 uv run python -m scripts.train configs/train/one_step_td_action_value.yaml
 uv run python -m scripts.train configs/train/sarsa_lambda.yaml
 uv run python -m scripts.train configs/train/dqn.yaml
+uv run python -m scripts.train configs/train/ppo.yaml
 uv run python -m scripts.train configs/train/klent.yaml
 ```
 
@@ -283,6 +283,241 @@ Trainer checkpoints remain restricted to episode boundaries. Tests compare fixed
 trajectories against analytical lambda-return credit, interleave player updates,
 and check resets, collection cutoffs, duplicates, and checkpoint continuation.
 
+### Random opening positions
+
+Self-play from an empty board can settle into one memorized line of play. Add
+`environment_kwargs` to an online training config to start each game from a
+random position instead:
+
+```yaml
+environment_kwargs:
+  random_opening_stones: 8
+```
+
+Each episode places a uniformly random number of stones, from zero up to the
+limit, on random legal intersections in normal turn order before the agent's
+first decision. The limit must be below 11, so no opening can finish a game.
+Opening stones are not agent decisions: they are not recorded, not learned
+from, and not counted in `episode_length`. They draw from the trainer's seeded
+generator, so resuming continues exactly. Without the option, games start empty
+and existing checkpoints are unaffected.
+
+### Tactical opponent
+
+`TacticalAgent` is a rule-based Connect6 player that needs no training. For each
+stone it counts stones in every line of six on the board and applies the first
+rule that matches:
+
+1. **Win:** if a line with no opponent stones can be completed with the stones
+   left this turn, play in it.
+2. **Block:** if the opponent could complete a line next turn (four or more of
+   their stones and none of ours), play the empty intersection that sits in the
+   most such lines.
+3. **Build:** otherwise score every empty intersection by the lines through it,
+   weighting our own open lines most and the opponent's open lines half as much.
+
+Ties are broken at random. `mistake_rate` is the probability of ignoring the
+rules and playing a uniformly random legal stone: 1.0 is the random player and
+0.0 is full strength.
+
+It serves three purposes. In the browser it is the built-in **Tactical** player.
+For measurement, it is a much stricter benchmark than the random player:
+
+```bash
+uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical
+uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --opponent tactical --mistake-rate 0.5
+```
+
+For training, add `opponent_kwargs` to an online training config:
+
+```yaml
+opponent_kwargs:
+  type: tactical
+  rate: 0.5
+  mistake_rate: 0.25
+```
+
+`rate` is the share of episodes played against the opponent; the rest are
+self-play. In an opponent episode the learner is assigned Black or White at
+random and learns only from its own decisions. Opponent stones are part of the
+environment from the learner's view. Those episodes log `result_vs_opponent`
+(+1 win, 0 draw, -1 loss). Opponent choices draw from the trainer's seeded
+generator, so resuming continues exactly.
+
+By default the opponent plays every stone of its seat. `move_share` mixes at
+the level of single stones instead: each stone of the opposing seat comes from
+the opponent with that probability and from the learner's own policy otherwise.
+The learner still learns only from its own seat. A curriculum can raise the
+share as the learner improves:
+
+```yaml
+opponent_kwargs:
+  type: tactical
+  rate: 0.5
+  move_share: 0.1
+  max_move_share: 1.0
+  share_gain: 0.01
+  share_smoothing: 0.02
+  share_target: -0.2
+  share_floor: 0.9
+  share_floor_episodes: 5500
+```
+
+`move_share` is the larger of two values: a floor set by progress through the
+run and a share earned by results. The floor rises linearly from `move_share`
+to `share_floor` over the first `share_floor_episodes` episodes, so the
+opponent gets harder even if the learner stalls. For the earned share, the
+trainer keeps an exponential moving average of `result_vs_opponent`,
+starting at -1 and moving `share_smoothing` of the way to each new result. After
+every opponent episode, the earned share rises by `share_gain` times the amount by
+which that average exceeds `share_target`. A short lucky streak barely moves
+the average, a sustained lead raises the share faster the larger it is, and the
+share never falls. `opponent_move_share` and `smoothed_result_vs_opponent` are
+logged and saved in checkpoints.
+
+### Pretraining on the tactical player
+
+Self-play from random weights tends to settle on racing for six and never
+learns to block. Pretraining gives a policy-and-value model the tactical
+player's habits before reinforcement learning starts:
+
+```bash
+uv run python -m scripts.pretrain configs/pretrain/ppo_resnet.yaml
+```
+
+It plays tactical-against-tactical games in which each stone is replaced by a
+random one with a per-game probability drawn from 0 to `max_noise`, labels every
+position with the tactical player's best intersections, and fits the policy head
+to those labels and the value head to the game result. It prints held-out
+accuracy per epoch and writes the weights to `save_path`. Start any online
+training run from them with:
+
+```yaml
+initial_model: runs/pretrained/ppo_resnet.pt
+```
+
+`model_kwargs` must match the pretrained model.
+
+PPO can undo a pretrained policy quickly. For fine-tuning, use small steps
+(lower `learning_rate`, `clip_ratio`, `epochs`, and `entropy_weight`; larger
+`rollout_episodes`) and set `value_warmup_fits` in `learner_kwargs`: for that
+many rollouts PPO trains only the value loss, so advantage estimates are
+sensible before the policy starts to move. Keep `clip_fraction` in the logs
+well under 0.2.
+
+### Reward shaping
+
+Wins and losses arrive only at the end of a game, so early training has little
+to learn from. `shaping_kwargs` adds potential-based shaping to an online
+training config:
+
+```yaml
+shaping_kwargs:
+  scale: 0.3
+```
+
+A position's potential is `scale * tanh(own line strength - opponent line strength)`
+from the learner's perspective, and zero at terminal states. Line strength sums,
+over every line of six that the other player has not entered, a weight that
+grows fourfold per stone. Each transition's reward gains
+`discount ** decision_steps * potential(next) - potential(current)`.
+
+Because the bonus is a difference of potentials, it telescopes over a game to
+minus the starting potential and cannot be accumulated by repeating a pattern;
+with a discount of one it leaves the optimal policy unchanged. It rewards
+extending a line and blocking an opponent's line at the moment they happen.
+Keep `scale` well below the win reward of one. Shaped runs are not directly
+comparable with unshaped runs, so label them. Logged `episode_reward` values are
+always the unshaped game results.
+
+### Model architectures
+
+Every algorithm can train on any compatible network. Add `model_kwargs` to a
+training config to choose one:
+
+```yaml
+model_kwargs:
+  architecture: resnet
+  channels: 32
+  blocks: 2
+```
+
+| Architecture | Heads | Options |
+| --- | --- | --- |
+| `linear` | policy, value, action value | none |
+| `conv_q` | action value only | none |
+| `conv_policy_q` | policy and action value | none |
+| `resnet` | policy, value, action value | `channels` (default 32), `blocks` (default 2) |
+| `restnet` | policy, value, action value | resnet options, plus `layers` (default 1), `attention_heads` (default 4) |
+
+Without `model_kwargs`, DQN uses `conv_q`, KLENT uses `conv_policy_q`, and other algorithms use `linear`,
+so existing configs and checkpoints are unchanged. The algorithm still decides
+which heads the network has. `configs/train/actor_critic_resnet.yaml` is an example;
+AlphaZero configs accept the same key.
+
+The residual network reads the usual flat observation and reshapes it into four
+board planes: own stones, opponent stones, and the two next-turn flags. A 3x3
+convolution stem feeds `blocks` residual blocks. Policy and action-value heads
+are 1x1 convolutions with one output per intersection in row-major order; the
+value head ends in `tanh`. Normalization is per sample (group norm), so
+single-transition online updates and batched updates behave the same.
+
+`restnet` adds self-attention after the residual blocks. Each intersection becomes
+one token with a learned position embedding; `layers` pre-norm Transformer encoder
+layers let every intersection attend to every other, and their output is added back
+to the residual features before the same heads. `channels` must be divisible by
+`attention_heads`. Dropout is disabled so training and evaluation outputs agree.
+
+Checkpoints record the architecture and its sizes. Web routes and
+`scripts/evaluate.py` rebuild the network from the checkpoint, so route configs
+need no architecture setting. Resuming requires the same `model_kwargs`.
+
+To add an architecture, write the module under `src/game/models/` and register
+its name and options in `src/game/models/construction.py`.
+
+### Proximal policy optimization
+
+`algorithm: ppo` trains the policy and value heads from complete self-play games.
+The trainer collects `rollout_episodes` games with a fixed policy, then the learner
+runs `epochs` passes of `batch_size` minibatches over that rollout. Behavior
+log-probabilities and values are computed once, before the first gradient step.
+
+Advantages use generalized advantage estimation along each player's own
+trajectory. A transition's next state is already that player's next decision, so
+values are never negated between players. `trace_lambda` sets the GAE lambda:
+zero gives one-step TD errors and one gives the discounted outcome minus the value.
+
+The policy loss is the clipped surrogate with `clip_ratio`; the total loss adds
+`value_loss_weight` times value MSE and subtracts `entropy_weight` times the
+masked policy entropy. Illegal actions are masked in collection and in the loss.
+Checkpoints include any unfinished rollout, so resuming continues exactly.
+`ProximalPolicyOptimization.policy_loss` is the single method a KL-penalty
+variant needs to override; `generalized_advantages` is shared.
+
+#### The PPO method used for the trained bots
+
+PPO from random weights settled on racing for six and did not learn to block,
+whatever opponent it trained against. The trained PPO bots therefore use two
+stages:
+
+1. **Pretrain on the deterministic tactical player** (supervised): the network
+   learns to play the tactical player's move in each position.
+2. **Fine-tune with PPO** from those weights: half self-play, half games in
+   which a rising share of the opposing stones comes from the tactical player,
+   with potential-based shaping, small policy steps, and a value warm-up.
+
+```bash
+uv run python -m scripts.pretrain configs/pretrain/ppo_restnet_deep.yaml
+uv run python -m scripts.train configs/train/ppo_restnet_deep_finetune.yaml
+```
+
+`runs/ppo_restnet_deep_finetune` holds the result (4,000 PPO games after
+pretraining), served as PPO / ResTNet in the browser. Over 200 games against the
+full-strength tactical player it scored 29 wins, 0 draws and 171 losses; the
+pretrained weights alone scored 16 wins, 33 draws and 151 losses. `runs/ppo` is
+the earlier linear model trained by PPO from random weights; it beats the random
+player and loses every game to the tactical player.
+
 ### Extending the framework
 
 The online trainers and eligibility-trace lifecycle tests form the baseline for new work.
@@ -301,14 +536,15 @@ observation/action encoding without inheriting the online trainer's one-step
 update schedule. Give each new method
 its own analytical target/loss tests and boundary tests before assessing win rates.
 
-To compare a trained DQN or KLENT model against the uniform-random player from both seats:
+To compare any trained model against the uniform-random player from both seats:
 
 ```bash
 uv run python -m scripts.evaluate --checkpoint runs/dqn/checkpoint.pt --games 20
 uv run python -m scripts.evaluate --algorithm klent --checkpoint runs/klent/checkpoint.pt --games 20
 ```
 
-`--algorithm` defaults to `dqn`. DQN plays greedily on Q values; KLENT plays
+The algorithm is inferred from the checkpoint; optional `--algorithm` checks that it matches.
+DQN plays greedily on Q values; KLENT plays
 greedily on its policy head.
 
 ### KLENT

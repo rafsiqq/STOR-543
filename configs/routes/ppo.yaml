@@ -1,0 +1,5 @@
+id: ppo
+name: PPO
+run_dir: runs/ppo
+algorithm: ppo
+board_sizes: [13]

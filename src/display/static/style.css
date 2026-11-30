@@ -344,3 +344,6 @@ select {
         border-width: 1px;
     }
 }
+select.network {
+    margin-top: 6px;
+}

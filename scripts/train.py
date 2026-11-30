@@ -20,21 +20,27 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         raise ValueError(f"{count_key} must be a positive integer")
     if not isinstance(config.get("save_path"), str) or not config["save_path"].strip():
         raise ValueError("save_path must be a nonempty string")
-    if config.get("algorithm") not in ("actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "klent", "alphazero"):
-        raise ValueError("algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', 'klent', or 'alphazero'")
+    if config.get("algorithm") not in (
+        "actor_critic", "sarsa", "td_lambda", "sarsa_lambda", "dqn", "ppo", "klent", "alphazero"
+    ):
+        raise ValueError(
+            "algorithm must be 'actor_critic', 'sarsa', 'td_lambda', 'sarsa_lambda', 'dqn', 'ppo', 'klent', or 'alphazero'"
+        )
     allowed = {
         "save_path", "algorithm", "device", "seed", "learner_kwargs", "strategy_kwargs",
         "epsilon_min", "epsilon_decay", "resume", "checkpoint_interval", "plot_metrics",
+        "model_kwargs", "environment_kwargs", "opponent_kwargs", "shaping_kwargs", "initial_model",
     }
     if config["algorithm"] == "alphazero":
         allowed = {
             "save_path", "algorithm", "device", "seed", "learner_kwargs", "search_kwargs",
             "replay_kwargs", "reference_player", "games_per_round", "updates_per_round",
-            "batch_size", "resume", "checkpoint_interval", "plot_metrics",
+            "batch_size", "resume", "checkpoint_interval", "plot_metrics", "model_kwargs",
         }
     if unknown := config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(unknown)}")
-    for key in ("learner_kwargs", "strategy_kwargs", "search_kwargs", "replay_kwargs"):
+    for key in ("learner_kwargs", "strategy_kwargs", "search_kwargs", "replay_kwargs", "model_kwargs", "environment_kwargs", "opponent_kwargs", "shaping_kwargs",
+    ):
         if key in config and (
             not isinstance(config[key], dict)
             or not all(isinstance(name, str) for name in config[key])

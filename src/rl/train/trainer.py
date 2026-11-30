@@ -79,6 +79,10 @@ class EpisodicTrainer(Generic[Transition]):
                 if metrics.get("updated", 0.0):
                     self.learner_updates += 1
                     self.logger.log_dict(metrics, episode=episode, timestep=len(self.collector.trajectory))
+        finished = self.learner.finish_episode()
+        if finished is not None:
+            self.learner_updates += int(finished.get("updated", 0.0))
+            self.logger.log_dict(finished, episode=episode)
         episode_metrics["episode_length"] = len(self.collector.trajectory)
         self.logger.log_dict(episode_metrics, episode=episode)
         self.completed_episodes = episode
