@@ -1,6 +1,6 @@
 model: feedforward
-save_path: runs/sarsa_lambda
-num_episodes: 1000
+save_path: runs/sarsa_lambda/feedforward/self_play
+num_episodes: 3000
 algorithm: sarsa_lambda
 device: cpu
 seed: 13
@@ -11,5 +11,13 @@ epsilon_min: 0.01
 epsilon_decay: 0.999
 learner_kwargs:
   discount: 0.99
-  learning_rate: 0.01
   trace_lambda: 0.8
+opponent: self_play
+checkpoint_episodes:
+- 1000
+- 2000
+- 3000
+optimizer:
+  name: sgd
+  learning_rate: 0.01
+  weight_decay: 0.0
