@@ -27,6 +27,8 @@ def test_exact_snapshots_and_interrupted_resume(tmp_path, monkeypatch, short_gam
     ))
     options = dict(model=family, opponent=opponent, seed=7, plot_metrics=False,
                    checkpoint_episodes=[2, 4, 6], checkpoint_interval=100)
+    if opponent == "tactical":
+        options["opponent_kwargs"] = dict(mistake_rate=0.8, mistake_rate_final=0.0, mistake_rate_episodes=4)
     trainer_type = GameSelfPlayTrainer if algorithm == "alphazero" else GameTrainer
     if algorithm == "alphazero":
         options.update(games_per_round=3, batch_size=2, search_kwargs={"max_simulations": 1})
@@ -50,8 +52,13 @@ def test_exact_snapshots_and_interrupted_resume(tmp_path, monkeypatch, short_gam
     assert split.completed_episodes == 2
     first = (split.save_path / "checkpoints/episode_2.pt").read_bytes()
     resumed = trainer_type(str(tmp_path / "split"), algorithm, **options, resume=True)
+    if opponent == "tactical":
+        assert resumed.collector.agent.opponent.mistake_rate == pytest.approx(0.4)
     resumed.train_until(6)
     assert resumed.completed_episodes == 6
+    if opponent == "tactical":
+        assert resumed.collector.agent.opponent.mistake_rate == 0.0
+        assert continuous.collector.agent.opponent.mistake_rate == 0.0
     assert (split.save_path / "checkpoints/episode_2.pt").read_bytes() == first
     assert resumed.logger.state_dict() == continuous.logger.state_dict()
     for name, value in continuous.learner.model.state_dict().items():

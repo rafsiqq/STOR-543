@@ -42,6 +42,18 @@ def test_matrix_preserves_method_settings_and_separates_outputs(tmp_path):
         training_runs([path, path])
 
 
+def test_matrix_tactical_runs_record_default_schedule(tmp_path):
+    path = base_config(tmp_path, opponent="self_play", opponent_kwargs={})
+    config = yaml.safe_load(path.read_text())
+    config.pop("opponent_kwargs")
+    path.write_text(yaml.safe_dump(config))
+    for run in training_runs([path]):
+        assert run.get("opponent_kwargs") == (
+            dict(mistake_rate=0.8, mistake_rate_final=0.0, mistake_rate_episodes=2500)
+            if run["opponent"] == "tactical" else None
+        )
+
+
 def test_preflight_protects_checkpoints_and_requires_complete_resume_matrix(tmp_path):
     path = base_config(tmp_path)
     runs = training_runs([path])

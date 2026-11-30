@@ -44,6 +44,51 @@ def test_self_play_has_no_opponent_wrapper(tmp_path):
     assert not isinstance(run.collector.agent, MixedOpponentAgent)
 
 
+def test_default_tactical_mistake_rate_decays_by_completed_games(tmp_path):
+    run = GameTrainer(str(tmp_path), "sarsa", model="feedforward", opponent="tactical", plot_metrics=False)
+    agent = run.collector.agent
+    assert agent.opponent.mistake_rate == 0.8
+    for completed in range(1, 2601):
+        expected = 0.8 * max(0.0, 1.0 - (completed - 1) / 2500)
+        agent.start_episode()
+        assert agent.opponent.mistake_rate == pytest.approx(expected)
+        agent.update_mistake_rate()
+        if completed in (1250, 2500, 2600):
+            assert agent.opponent.mistake_rate == pytest.approx(0.4 if completed == 1250 else 0.0)
+
+
+def test_explicit_mistake_rate_remains_constant(tmp_path):
+    run = GameTrainer(str(tmp_path), "sarsa", model="feedforward", opponent="tactical",
+                      opponent_kwargs={"mistake_rate": 0.5}, plot_metrics=False)
+    agent = run.collector.agent
+    agent.episodes = 3000
+    agent.update_mistake_rate()
+    assert agent.opponent.mistake_rate == 0.5
+
+
+def test_custom_schedule_interpolates_to_nonzero_final_rate(tmp_path):
+    run = GameTrainer(str(tmp_path), "sarsa", model="feedforward", opponent="tactical",
+                      opponent_kwargs=dict(mistake_rate=0.6, mistake_rate_final=0.2, mistake_rate_episodes=100),
+                      plot_metrics=False)
+    agent = run.collector.agent
+    for completed, expected in [(0, 0.6), (50, 0.4), (100, 0.2), (200, 0.2)]:
+        state = agent.state_dict() | {"episodes": completed}
+        agent.load_state_dict(state)
+        assert agent.opponent.mistake_rate == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("options", [
+    {"mistake_rate_final": -0.1}, {"mistake_rate_final": 0.9},
+    {"mistake_rate_final": True}, {"mistake_rate_final": float("nan")},
+    {"mistake_rate_episodes": 0}, {"mistake_rate_episodes": True},
+    {"mistake_rate_episodes": 1.5},
+])
+def test_invalid_mistake_rate_schedules_rejected(tmp_path, options):
+    with pytest.raises(ValueError, match="mistake_rate"):
+        GameTrainer(str(tmp_path), "sarsa", model="feedforward", opponent="tactical",
+                    opponent_kwargs=options, plot_metrics=False)
+
+
 @pytest.mark.parametrize("family", ["feedforward", "resnet"])
 def test_search_tactical_samples_and_resume(tmp_path, family):
     options = dict(model=family, opponent="tactical", seed=5, batch_size=2,

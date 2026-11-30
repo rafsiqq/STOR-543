@@ -126,7 +126,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
                 raise ValueError("opponent_kwargs type must be 'tactical'")
             mixing = {
                 name: options.pop(name)
-                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target", "share_floor", "share_floor_episodes")
+                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target", "share_floor", "share_floor_episodes", "mistake_rate_final", "mistake_rate_episodes")
                 if name in options
             }
             agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), **mixing)
@@ -151,6 +151,9 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             return super().run_train_episode()
         agent.start_episode()
         metrics = super().run_train_episode()
+        agent.update_mistake_rate()
+        if self.opponent == "tactical":
+            self.logger.log_scalar("opponent_mistake_rate", agent.opponent.mistake_rate, episode=self.completed_episodes)
         if agent.opponent_seat is not None:
             agent.record_result(metrics["result_vs_opponent"])
             self.logger.log_scalar("opponent_move_share", agent.move_share, episode=self.completed_episodes)

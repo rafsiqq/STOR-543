@@ -153,10 +153,25 @@ The launcher rejects colliding output paths, existing checkpoints on fresh runs,
 and backbone-specific `initial_model`/`model_kwargs` overrides. Ctrl+C stops child
 processes; their last completed checkpoints remain available for resume.
 
-Tactical difficulty is fixed throughout each run: `mistake_rate` defaults to
-`0.0` (full strength), while `opponent_kwargs: {mistake_rate: 0.5}` makes half
-its moves random. There is no automatic difficulty schedule. The launcher keeps
-these kwargs for tactical runs and omits them for self-play runs.
+Tactical training starts with 80% random moves, decreasing linearly to 0% after
+2,500 completed games, then stays at full strength. The first game uses 80%;
+after 1,250 games the rate is 40%; after 2,500 it is 0%. Each game's rate stays
+fixed during its moves. The schedule counts games for AlphaZero too, including
+each game within a multi-game round, and continues from saved progress on resume.
+These are the default tactical settings, recorded in the launcher's generated YAML:
+
+```yaml
+opponent: tactical
+opponent_kwargs:
+  mistake_rate: 0.8
+  mistake_rate_final: 0.0
+  mistake_rate_episodes: 2500
+```
+
+Set only `opponent_kwargs: {mistake_rate: 0.5}` for a fixed 50% rate instead.
+The launcher keeps these kwargs for tactical runs and omits them for self-play.
+`opponent_mistake_rate` logs the rate for the next game at each completed-game
+count. Evaluation and the browser tactical player still default to full strength.
 
 The SARSA example clips gradient norms at `1.0` for both backbones to prevent
 the non-finite losses observed with unclipped ResNet self-play updates.
@@ -238,7 +253,7 @@ compute and update counts.
 `opponent: self_play` uses the learner on both seats. `opponent: tactical` assigns
 the learner a seeded random seat each game, with the tactical player controlling
 every move of the other seat. Only learner-owned decisions become learning
-samples. Tactical mode accepts optional `opponent_kwargs: {mistake_rate: 0.25}`;
+samples. Tactical mode accepts mistake-rate settings in `opponent_kwargs`;
 self-play accepts no opponent kwargs. Binary opponent configs reject legacy
 mixing/curriculum options instead of silently blending the modes.
 

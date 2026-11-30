@@ -103,6 +103,8 @@ class GameSelfPlayTrainer:
             agent = MixedOpponentAgent(
                 agent, TacticalAgent(mistake_rate=self.opponent_kwargs["mistake_rate"], generator=generator),
                 rate=1.0, share_floor=1.0,
+                **{name: self.opponent_kwargs[name] for name in ("mistake_rate_final", "mistake_rate_episodes")
+                   if name in self.opponent_kwargs},
             )
         self.collector = GameCollector(agent)
         self.trajectory_adapter = GameSearchTrajectoryAdapter(excluded_decision_type=OpponentDecision)
@@ -150,6 +152,10 @@ class GameSelfPlayTrainer:
             samples = self.collector.get_trajectory(self.trajectory_adapter)
             self.replay.extend(samples)
             self.completed_episodes += 1
+            if isinstance(self.collector.agent, MixedOpponentAgent):
+                self.collector.agent.update_mistake_rate()
+                self.logger.log_scalar("opponent_mistake_rate", self.collector.agent.opponent.mistake_rate,
+                                       episode=self.completed_episodes)
             self.environment_steps += len(records)
             self.generated_positions += len(samples)
             new_positions += len(samples)

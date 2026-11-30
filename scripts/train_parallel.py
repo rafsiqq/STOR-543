@@ -12,6 +12,7 @@ import yaml
 
 # internal
 from scripts.train import load_config
+from src.game.train.opponent import DEFAULT_TACTICAL_SCHEDULE
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +43,8 @@ def training_runs(paths: list[Path], *, resume: bool = False) -> list[dict]:
                               num_episodes=episodes, resume=resume or options.get("resume", False))
                 if opponent == "self_play":
                     config.pop("opponent_kwargs", None)
+                else:
+                    config.setdefault("opponent_kwargs", dict(DEFAULT_TACTICAL_SCHEDULE))
                 if (destination / "checkpoint.pt").exists() and not config["resume"]:
                     raise ValueError(f"Checkpoint exists at {destination}; use --resume or a new save_path")
                 if config["resume"] and not (destination / "checkpoint.pt").is_file():
