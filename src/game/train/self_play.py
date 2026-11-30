@@ -8,12 +8,15 @@ from tqdm import tqdm
 
 # internal
 from src.game.collect import GameCollector, GameSearchReplayBuffer, GameSearchTrajectoryAdapter
+from src.game.agent import MixedOpponentAgent, TacticalAgent
+from src.game.agent.opponent import OpponentDecision
 from src.game.constants import WIN_COUNT
 from src.game.environment import GameSimulator
 from src.game.learn import GameSearchSampleEncoder
 from src.game.models import build_model
 from src.game.models.specification import validate_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
+from src.game.train.opponent import opponent_options
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
 from src.rl.log import Logger
@@ -38,6 +41,8 @@ class GameSelfPlayTrainer:
         replay_kwargs: dict | None = None,
         learner_kwargs: dict | None = None,
         model_kwargs: dict | None = None,
+        opponent: str | None = None,
+        opponent_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
         plot_metrics: bool = False,
         resume: bool = False,
@@ -80,8 +85,18 @@ class GameSelfPlayTrainer:
             generator.seed()
         else:
             generator.manual_seed(seed)
-        self.collector = GameCollector(SearchAgent(search, generator=generator))
-        self.trajectory_adapter = GameSearchTrajectoryAdapter()
+        self.opponent = opponent
+        self.opponent_kwargs = opponent_options(opponent, opponent_kwargs)
+        agent = SearchAgent(search, generator=generator)
+        if self.opponent_kwargs:
+            if opponent != "tactical":
+                raise ValueError("AlphaZero opponent_kwargs requires opponent='tactical'")
+            agent = MixedOpponentAgent(
+                agent, TacticalAgent(mistake_rate=self.opponent_kwargs["mistake_rate"], generator=generator),
+                rate=1.0, share_floor=1.0,
+            )
+        self.collector = GameCollector(agent)
+        self.trajectory_adapter = GameSearchTrajectoryAdapter(excluded_decision_type=OpponentDecision)
         self.encoder = GameSearchSampleEncoder()
         self.reference_player = reference_player
         self.games_per_round = games_per_round
@@ -113,6 +128,8 @@ class GameSelfPlayTrainer:
         self._running_round = True
         new_positions = 0
         for _ in range(self.games_per_round):
+            if isinstance(self.collector.agent, MixedOpponentAgent):
+                self.collector.agent.start_episode()
             self.collector.reset()
             records = self.collector.collect_trajectory(lambda steps, state: False, mode="collect")
             if not records or not self.collector.environment.is_episode_over():
@@ -173,6 +190,7 @@ class GameSelfPlayTrainer:
         return {
             "algorithm": "alphazero",
             "model_spec": self.learner.model.spec,
+            **({"opponent_mode": self.opponent, "opponent": self.opponent_kwargs} if self.opponent is not None else {}),
             "win_count": WIN_COUNT,
             "reference_player": self.reference_player,
             "search": asdict(self.search_config),
@@ -198,6 +216,7 @@ class GameSelfPlayTrainer:
             "format_version": CHECKPOINT_VERSION,
             "metadata": self._checkpoint_metadata(),
             "learner": self.learner.state_dict(),
+            **({"opponent_state": self.collector.agent.state_dict()} if isinstance(self.collector.agent, MixedOpponentAgent) else {}),
             "replay": self.replay.state_dict(),
             "counters": {name: getattr(self, name) for name in (
                 "completed_rounds", "completed_episodes", "environment_steps",
@@ -225,6 +244,8 @@ class GameSelfPlayTrainer:
         if checkpoint["metadata"] != self._checkpoint_metadata():
             raise ValueError("Checkpoint does not match this self-play trainer's configuration")
         self.learner.load_state_dict(checkpoint["learner"])
+        if isinstance(self.collector.agent, MixedOpponentAgent):
+            self.collector.agent.load_state_dict(checkpoint["opponent_state"])
         self.replay.load_state_dict(checkpoint["replay"])
         for name in ("completed_rounds", "completed_episodes", "environment_steps", "generated_positions", "sampled_positions"):
             setattr(self, name, checkpoint["counters"][name])

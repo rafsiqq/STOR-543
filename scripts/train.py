@@ -33,7 +33,7 @@ def load_config(path: str | Path) -> tuple[dict, int]:
         allowed = {
             "save_path", "algorithm", "model", "device", "seed", "learner_kwargs", "search_kwargs",
             "replay_kwargs", "reference_player", "games_per_round", "updates_per_round",
-            "batch_size", "resume", "checkpoint_interval", "plot_metrics", "model_kwargs",
+            "batch_size", "resume", "checkpoint_interval", "plot_metrics", "model_kwargs", "opponent", "opponent_kwargs",
         }
     if unknown := config.keys() - allowed:
         raise ValueError(f"Unknown training options: {sorted(unknown)}")

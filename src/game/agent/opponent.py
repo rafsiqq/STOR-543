@@ -22,7 +22,7 @@ class OpponentDecision(Decision):
 class MixedOpponentAgent(Agent):
     def __init__(
         self,
-        agent: GameAgent,
+        agent: Agent,
         opponent: Agent,
         *,
         rate: float = 0.5,
