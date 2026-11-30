@@ -1,0 +1,30 @@
+save_path: runs/ppo_resnet_shaped
+num_episodes: 6000
+algorithm: ppo
+device: cpu
+seed: 543
+resume: false
+checkpoint_interval: 500
+model_kwargs:
+  architecture: resnet
+  channels: 32
+  blocks: 2
+environment_kwargs:
+  random_opening_stones: 8
+opponent_kwargs:
+  type: tactical
+  rate: 0.5
+  mistake_rate: 0.25
+learner_kwargs:
+  discount: 0.99
+  trace_lambda: 0.95
+  learning_rate: 0.0001
+  clip_ratio: 0.2
+  epochs: 4
+  batch_size: 64
+  rollout_episodes: 16
+  value_loss_weight: 0.5
+  entropy_weight: 0.03
+  max_grad_norm: 0.5
+shaping_kwargs:
+  scale: 0.3

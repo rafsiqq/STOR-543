@@ -1,0 +1,19 @@
+save_path: runs/ppo/cnn
+num_episodes: 2000
+algorithm: ppo
+device: cpu
+seed: 543
+resume: false
+checkpoint_interval: 200
+learner_kwargs:
+  discount: 0.99
+  trace_lambda: 0.95
+  learning_rate: 0.0003
+  clip_ratio: 0.2
+  epochs: 4
+  batch_size: 64
+  rollout_episodes: 8
+  value_loss_weight: 0.5
+  entropy_weight: 0.01
+  max_grad_norm: 0.5
+model: cnn

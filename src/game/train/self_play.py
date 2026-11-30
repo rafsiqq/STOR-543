@@ -27,7 +27,7 @@ class GameSelfPlayTrainer:
         save_path: str | Path,
         algorithm: str = "alphazero",
         *,
-        model: str,
+        model: str | None = None,
         device: str = "cpu",
         seed: int | None = None,
         reference_player: int = 1,
@@ -37,6 +37,7 @@ class GameSelfPlayTrainer:
         search_kwargs: dict | None = None,
         replay_kwargs: dict | None = None,
         learner_kwargs: dict | None = None,
+        model_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
         plot_metrics: bool = False,
         resume: bool = False,
@@ -70,7 +71,7 @@ class GameSelfPlayTrainer:
             raise ValueError("batch_size must not exceed replay capacity")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model("alphazero", model, device=device)
+        model = build_model("alphazero", model, device=device, **(model_kwargs or {}))
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
         search = MonteCarloTreeSearch(self.search_config, GameSimulator(), adapter)
@@ -219,7 +220,8 @@ class GameSelfPlayTrainer:
         if self._running_round:
             raise RuntimeError("Cannot restore a self-play checkpoint during a round")
         checkpoint = load_checkpoint(path if path is not None else self.checkpoint_path)
-        validate_spec(checkpoint["metadata"].get("model_spec"), algorithm="alphazero")
+        if "version" in self.learner.model.spec:
+            validate_spec(checkpoint["metadata"].get("model_spec"), algorithm="alphazero")
         if checkpoint["metadata"] != self._checkpoint_metadata():
             raise ValueError("Checkpoint does not match this self-play trainer's configuration")
         self.learner.load_state_dict(checkpoint["learner"])

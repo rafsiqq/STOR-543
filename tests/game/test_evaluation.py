@@ -19,8 +19,9 @@ def make_checkpoint(path, algorithm="dqn", family="feedforward"):
 
 
 @pytest.mark.parametrize("family", ["cnn", "feedforward"])
-def test_evaluate_plays_from_both_seats_and_counts_results(tmp_path, family, monkeypatch):
-    checkpoint = make_checkpoint(tmp_path / "dqn", family=family)
+@pytest.mark.parametrize("algorithm", ["dqn", "sarsa", "sarsa_lambda", "actor_critic", "ppo", "klent"])
+def test_evaluate_plays_from_both_seats_and_counts_results(tmp_path, family, algorithm, monkeypatch):
+    checkpoint = make_checkpoint(tmp_path / algorithm, algorithm=algorithm, family=family)
     monkeypatch.setattr("src.game.models.construction.load_backbone_config", lambda family: pytest.fail("read YAML"))
     results = evaluate(checkpoint, games=2, seed=5)
     assert sum(results.values()) == 2
@@ -32,7 +33,7 @@ def test_evaluate_requires_at_least_two_games(tmp_path):
         evaluate(tmp_path / "missing.pt", games=1)
 
 
-def test_evaluate_rejects_non_dqn_checkpoints(tmp_path):
-    checkpoint = make_checkpoint(tmp_path / "sarsa", algorithm="sarsa")
-    with pytest.raises(ValueError, match="compatible DQN"):
+def test_evaluate_rejects_checkpoints_that_cannot_choose_moves(tmp_path):
+    checkpoint = make_checkpoint(tmp_path / "td_lambda", algorithm="td_lambda")
+    with pytest.raises(ValueError, match="no policy or action-value head"):
         evaluate(checkpoint, games=2)

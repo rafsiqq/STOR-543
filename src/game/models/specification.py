@@ -15,6 +15,8 @@ METHOD_ROLES = {
     "dqn": ("action_value",),
     "actor_critic": ("policy", "value"),
     "alphazero": ("policy", "value"),
+    "ppo": ("policy", "value"),
+    "klent": ("policy", "action_value"),
 }
 SPEC_VERSION = 1
 

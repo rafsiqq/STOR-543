@@ -13,7 +13,7 @@ import yaml
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, WIN_COUNT
 from src.game.environment import GameSimulator
-from src.game.models import build_from_spec
+from src.game.models import build_checkpoint_model
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling
@@ -24,6 +24,11 @@ from src.game.elements import GameState
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MAX_BOARD_SIZE = 19
+METHOD_NAMES = {
+    'actor_critic': 'Actor Critic', 'sarsa': 'SARSA', 'sarsa_lambda': 'SARSA Lambda',
+    'dqn': 'DQN', 'ppo': 'PPO', 'klent': 'KLENT', 'alphazero': 'AlphaZero MCTS',
+}
+NETWORK_NAMES = {'cnn': 'Convolutional', 'feedforward': 'Feedforward', 'linear': 'Linear', 'conv_q': 'Convolutional', 'conv_policy_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
 
 
 class RouteConfig(BaseModel):
@@ -32,7 +37,7 @@ class RouteConfig(BaseModel):
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
     run_dir: Path
-    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'alphazero']
+    algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'klent', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
     max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
@@ -58,7 +63,9 @@ class ModelMethod:
                 raise ValueError('Checkpoint game rules do not match Connect6')
         if metadata['algorithm'] != config.algorithm:
             raise ValueError('Checkpoint algorithm does not match route configuration')
-        model = build_from_spec(metadata['model_spec'], algorithm=config.algorithm)
+        model = build_checkpoint_model(metadata['model_spec'], algorithm=config.algorithm)
+        spec = metadata['model_spec']
+        self.network = NETWORK_NAMES[spec.get('family', spec.get('architecture'))]
         weights = checkpoint['learner']['model']
         for name, tensor in weights.items():
             if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():
@@ -70,6 +77,8 @@ class ModelMethod:
             'sarsa': EpsilonGreedy(epsilon=0.0),
             'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
             'dqn': EpsilonGreedy(epsilon=0.0),
+            'ppo': PolicySampling(),
+            'klent': PolicySampling(),
         }
         if config.algorithm == 'alphazero':
             reference_player = metadata['reference_player']
@@ -89,6 +98,7 @@ class ModelMethod:
         return {
             'id': self.config.id, 'name': self.config.name, 'input': 'computer',
             'route': f'/api/move/{self.config.id}', 'board_sizes': self.config.board_sizes,
+            'method': METHOD_NAMES[self.config.algorithm], 'network': self.network,
         }
 
     def suggest(self, board: list[list[int]], current_player: int) -> int | None:
@@ -111,7 +121,7 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
     for path in sorted([*config_dir.glob('*.yaml'), *config_dir.glob('*.yml')]):
         try:
             config = RouteConfig.model_validate(yaml.safe_load(path.read_text(encoding='utf-8')))
-            if config.id in ('human', 'random') or config.id in methods:
+            if config.id in ('human', 'random', 'tactical') or config.id in methods:
                 raise ValueError(f'Duplicate or reserved method id: {config.id}')
             methods[config.id] = ModelMethod(config)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, yaml.YAMLError) as error:
@@ -122,7 +132,10 @@ def load_methods(config_dir: Path) -> dict[str, ModelMethod]:
 def builtin_methods() -> list[dict]:
     sizes = list(range(1, MAX_BOARD_SIZE + 1))
     return [
-        {'id': 'human', 'name': 'Human', 'input': 'human', 'board_sizes': sizes},
+        {'id': 'human', 'name': 'Human', 'input': 'human', 'board_sizes': sizes,
+         'method': 'Human', 'network': None},
         {'id': 'random', 'name': 'Random', 'input': 'computer',
-         'route': '/api/move/random', 'board_sizes': sizes},
+         'route': '/api/move/random', 'board_sizes': sizes, 'method': 'Random', 'network': None},
+        {'id': 'tactical', 'name': 'Tactical', 'input': 'computer',
+         'route': '/api/move/tactical', 'board_sizes': sizes, 'method': 'Tactical', 'network': None},
     ]

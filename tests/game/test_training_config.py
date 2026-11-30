@@ -12,7 +12,7 @@ from src.game.agent import GameAgent
 from src.game.elements import GameAction
 from src.game.train import GameTrainer
 from src.rl.experience import Decision
-from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda
+from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, ProximalPolicyOptimization, SARSALambda
 
 
 @pytest.mark.parametrize("filename,learner", [
@@ -20,6 +20,7 @@ from src.rl.learn import DQN, OneStepActorCritic, OneStepSARSA, SARSALambda
     ("one_step_td_action_value.yaml", OneStepSARSA),
     ("sarsa_lambda.yaml", SARSALambda),
     ("dqn.yaml", DQN),
+    ("ppo.yaml", ProximalPolicyOptimization),
 ])
 def test_example_configs_construct_expected_components(tmp_path, filename, learner):
     config_path = Path(__file__).resolve().parents[2] / "configs" / "train" / filename
@@ -122,12 +123,24 @@ def test_every_standard_method_accepts_both_families(tmp_path, family, algorithm
     assert trainer._checkpoint_metadata()["model_spec"] == trainer.learner.model.spec
 
 
-@pytest.mark.parametrize("family", [None, "linear", {"type": "cnn"}])
-def test_model_selector_is_required_and_cannot_override_architecture(tmp_path, family):
+@pytest.mark.parametrize("family", ["linear", {"type": "cnn"}])
+def test_invalid_model_selectors_are_rejected(tmp_path, family):
     path = tmp_path / "invalid.yaml"
     config = {"save_path": str(tmp_path / "run"), "algorithm": "sarsa", "num_episodes": 1}
-    if family is not None:
-        config["model"] = family
+    config["model"] = family
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match="model"):
         load_config(path)
+
+
+def test_omitting_model_preserves_main_config_and_checkpoint_format(tmp_path):
+    path = tmp_path / "legacy.yaml"
+    path.write_text(yaml.safe_dump({
+        "save_path": str(tmp_path / "run"), "algorithm": "sarsa", "num_episodes": 1,
+        "plot_metrics": False,
+    }))
+    options, episodes = load_config(path)
+    run = GameTrainer(**options)
+    assert episodes == 1
+    assert run.learner.model.spec["architecture"] == "linear"
+    assert "version" not in run.learner.model.spec

@@ -11,7 +11,7 @@ from src.game.train import GameSelfPlayTrainer, GameTrainer
 
 
 @pytest.mark.parametrize("family", ["cnn", "feedforward"])
-@pytest.mark.parametrize("algorithm", ["actor_critic", "dqn", "alphazero"])
+@pytest.mark.parametrize("algorithm", ["actor_critic", "dqn", "alphazero", "ppo", "klent"])
 def test_model_checkpoint_predictions_and_resume(tmp_path, family, algorithm, monkeypatch):
     trainer_type = GameSelfPlayTrainer if algorithm == "alphazero" else GameTrainer
     run = trainer_type(str(tmp_path), algorithm, model=family, seed=3, plot_metrics=False)
