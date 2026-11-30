@@ -11,6 +11,7 @@ epsilon_min: 0.01
 epsilon_decay: 0.999
 learner_kwargs:
   discount: 0.99
+  max_grad_norm: 1.0
 opponent: self_play
 checkpoint_episodes:
 - 1000

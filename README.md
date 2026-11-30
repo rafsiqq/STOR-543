@@ -135,6 +135,32 @@ uv run python -m scripts.train configs/train/klent.yaml
 uv run python -m scripts.train configs/train/alphazero.yaml
 ```
 
+To train both backbones against both opponents concurrently:
+
+```bash
+uv run python -m scripts.train_parallel configs/train/one_step_td_action_value.yaml
+```
+
+This starts four SARSA runs: `feedforward`/`resnet` × `self_play`/`tactical`,
+under `runs/sarsa/<backbone>/<opponent>`. Each directory contains its resolved
+`training.yaml`, `train.log`, and normal training checkpoints. The base YAML is
+unchanged. Pass multiple config paths to queue four runs per config, with at most
+four training processes active at once. Use `--jobs 2` to limit concurrency,
+`--threads 2` to allow two CPU threads per process (default: one), or `--dry-run`
+to print configs without starting training. Use `--resume` when every selected
+run already has a checkpoint; saved games count toward the configured budget.
+The launcher rejects colliding output paths, existing checkpoints on fresh runs,
+and backbone-specific `initial_model`/`model_kwargs` overrides. Ctrl+C stops child
+processes; their last completed checkpoints remain available for resume.
+
+Tactical difficulty is fixed throughout each run: `mistake_rate` defaults to
+`0.0` (full strength), while `opponent_kwargs: {mistake_rate: 0.5}` makes half
+its moves random. There is no automatic difficulty schedule. The launcher keeps
+these kwargs for tactical runs and omits them for self-play runs.
+
+The SARSA example clips gradient norms at `1.0` for both backbones to prevent
+the non-finite losses observed with unclipped ResNet self-play updates.
+
 There is one canonical training YAML per method, plus a Double DQN variant.
 The first two select actor critic and one-step SARSA. All canonical runs start
 from random weights, train for 3,000 completed games, and retain checkpoints at
