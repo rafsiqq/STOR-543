@@ -6,7 +6,7 @@ import torch
 from torch import nn
 
 # internal
-from src.game.agent.agent import GameAgent
+from src.game.agent.tactical import TacticalAgent
 from src.game.collect import GameTrajectoryAdapter, GameTransition
 from src.game.elements import GameState
 from src.rl.agent.agent import Agent
@@ -22,7 +22,7 @@ class OpponentDecision(Decision):
 class MixedOpponentAgent(Agent):
     def __init__(
         self,
-        agent: GameAgent,
+        agent: Agent,
         opponent: Agent,
         *,
         rate: float = 0.5,
@@ -33,6 +33,8 @@ class MixedOpponentAgent(Agent):
         share_target: float = 0.0,
         share_floor: float = 0.0,
         share_floor_episodes: int = 1,
+        mistake_rate_final: float | None = None,
+        mistake_rate_episodes: int = 2500,
     ):
         if isinstance(rate, bool) or not 0.0 < rate <= 1.0:
             raise ValueError("Opponent rate must be greater than 0 and at most 1")
@@ -60,6 +62,18 @@ class MixedOpponentAgent(Agent):
         self.share_target = share_target
         self.smoothed_result = -1.0
         self.opponent_seat: int | None = None
+        if mistake_rate_final is not None and (
+            not isinstance(opponent, TacticalAgent)
+            or isinstance(mistake_rate_final, bool)
+            or not isinstance(mistake_rate_final, (int, float))
+            or not 0.0 <= mistake_rate_final <= opponent.mistake_rate
+        ):
+            raise ValueError("mistake_rate_final must lie between 0 and the tactical opponent's initial mistake_rate")
+        if type(mistake_rate_episodes) is not int or mistake_rate_episodes < 1:
+            raise ValueError("mistake_rate_episodes must be a positive integer")
+        self.mistake_rate_final = mistake_rate_final
+        self.mistake_rate_episodes = mistake_rate_episodes
+        self.initial_mistake_rate = opponent.mistake_rate if isinstance(opponent, TacticalAgent) else None
 
     @property
     def model(self) -> nn.Module:
@@ -74,6 +88,7 @@ class MixedOpponentAgent(Agent):
         return self.agent.generator
 
     def start_episode(self):
+        self.update_mistake_rate()
         device = self.generator.device if self.generator is not None else "cpu"
         uses_opponent, plays_first = torch.rand(2, generator=self.generator, device=device).tolist()
         self.opponent_seat = None if uses_opponent >= self.rate else 1 if plays_first < 0.5 else 2
@@ -81,6 +96,13 @@ class MixedOpponentAgent(Agent):
         progress = min(1.0, self.episodes / self.share_floor_episodes)
         floor = self.initial_share + progress * (self.share_floor - self.initial_share)
         self.move_share = max(self.move_share, floor)
+
+    def update_mistake_rate(self):
+        if self.mistake_rate_final is not None:
+            progress = min(1.0, self.episodes / self.mistake_rate_episodes)
+            self.opponent.mistake_rate = (
+                self.initial_mistake_rate * (1.0 - progress) + self.mistake_rate_final * progress
+            )
 
     def act(self, state: GameState, *, mode: ActMode = "collect") -> Decision:
         if state.get_player_index() != self.opponent_seat:
@@ -100,6 +122,7 @@ class MixedOpponentAgent(Agent):
         self.move_share = state["move_share"]
         self.smoothed_result = state["smoothed_result"]
         self.episodes = state.get("episodes", 0)
+        self.update_mistake_rate()
 
     def _uniform(self) -> float:
         device = self.generator.device if self.generator is not None else "cpu"

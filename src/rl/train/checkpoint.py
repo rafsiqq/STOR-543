@@ -1,6 +1,7 @@
 # builtin
 from pathlib import Path
 from pickle import UnpicklingError
+from shutil import copyfile
 
 # external
 import torch
@@ -9,6 +10,30 @@ import torch
 
 
 CHECKPOINT_VERSION = 1
+
+
+def validate_milestones(episodes, *, total: int | None = None) -> tuple[int, ...]:
+    if not isinstance(episodes, (list, tuple)) or any(type(n) is not int or n < 1 for n in episodes):
+        raise ValueError("checkpoint_episodes must be positive integer episode counts")
+    if list(episodes) != sorted(set(episodes)):
+        raise ValueError("checkpoint_episodes must be strictly increasing and unique")
+    if total is not None and episodes and episodes[-1] > total:
+        raise ValueError("checkpoint_episodes must not exceed num_episodes")
+    return tuple(episodes)
+
+
+def save_checkpoint(checkpoint: dict, path: Path, *, episode: int, milestones: tuple[int, ...]):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".pt.tmp")
+    torch.save(checkpoint, temporary)
+    temporary.replace(path)
+    if episode in milestones:
+        snapshot = path.parent / "checkpoints" / f"episode_{episode}.pt"
+        if not snapshot.exists():
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            temporary = snapshot.with_suffix(".pt.tmp")
+            copyfile(path, temporary)
+            temporary.replace(snapshot)
 
 
 def load_checkpoint(path: str | Path) -> dict:

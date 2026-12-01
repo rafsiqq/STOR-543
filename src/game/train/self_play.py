@@ -8,16 +8,22 @@ from tqdm import tqdm
 
 # internal
 from src.game.collect import GameCollector, GameSearchReplayBuffer, GameSearchTrajectoryAdapter
-from src.game.constants import MODEL_IN_DIM, WIN_COUNT
+from src.game.agent import MixedOpponentAgent, TacticalAgent
+from src.game.agent.opponent import OpponentDecision
+from src.game.constants import WIN_COUNT
 from src.game.environment import GameSimulator
 from src.game.learn import GameSearchSampleEncoder
-from src.game.models import build_model, model_spec
+from src.game.models import build_model
+from src.game.models.specification import validate_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
+from src.game.train.opponent import opponent_options
+from src.game.train.optimizer import configure_optimizer
+from src.game.train.initialization import initialize_model
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.learn import SearchBatchLearner
 from src.rl.log import Logger
 from src.rl.plan.mcts import MCTSConfig, MonteCarloTreeSearch
-from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint
+from src.rl.train.checkpoint import CHECKPOINT_VERSION, load_checkpoint, save_checkpoint, validate_milestones
 
 
 class GameSelfPlayTrainer:
@@ -26,6 +32,7 @@ class GameSelfPlayTrainer:
         save_path: str | Path,
         algorithm: str = "alphazero",
         *,
+        model: str | None = None,
         device: str = "cpu",
         seed: int | None = None,
         reference_player: int = 1,
@@ -35,8 +42,13 @@ class GameSelfPlayTrainer:
         search_kwargs: dict | None = None,
         replay_kwargs: dict | None = None,
         learner_kwargs: dict | None = None,
+        optimizer: dict | None = None,
         model_kwargs: dict | None = None,
+        initial_model: str | None = None,
+        opponent: str | None = None,
+        opponent_kwargs: dict | None = None,
         checkpoint_interval: int = 10,
+        checkpoint_episodes: list[int] | None = None,
         plot_metrics: bool = False,
         resume: bool = False,
     ):
@@ -69,8 +81,11 @@ class GameSelfPlayTrainer:
             raise ValueError("batch_size must not exceed replay capacity")
         if seed is not None:
             torch.manual_seed(seed)
-        self.model_spec = model_spec("actor_critic", **(model_kwargs or {}))
-        model = build_model("actor_critic", device=device, **(model_kwargs or {}))
+        model = build_model("alphazero", model, device=device, **(model_kwargs or {}))
+        self.initial_model = initial_model
+        if initial_model is not None and not resume:
+            initialize_model(model, initial_model, device=device)
+        learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         self.learner = SearchBatchLearner(model, **(learner_kwargs or {}))
         adapter = Connect6MCTSAdapter(reference_player, model)
         search = MonteCarloTreeSearch(self.search_config, GameSimulator(), adapter)
@@ -79,14 +94,27 @@ class GameSelfPlayTrainer:
             generator.seed()
         else:
             generator.manual_seed(seed)
-        self.collector = GameCollector(SearchAgent(search, generator=generator))
-        self.trajectory_adapter = GameSearchTrajectoryAdapter()
+        self.opponent = opponent
+        self.opponent_kwargs = opponent_options(opponent, opponent_kwargs)
+        agent = SearchAgent(search, generator=generator)
+        if self.opponent_kwargs:
+            if opponent != "tactical":
+                raise ValueError("AlphaZero opponent_kwargs requires opponent='tactical'")
+            agent = MixedOpponentAgent(
+                agent, TacticalAgent(mistake_rate=self.opponent_kwargs["mistake_rate"], generator=generator),
+                rate=1.0, share_floor=1.0,
+                **{name: self.opponent_kwargs[name] for name in ("mistake_rate_final", "mistake_rate_episodes")
+                   if name in self.opponent_kwargs},
+            )
+        self.collector = GameCollector(agent)
+        self.trajectory_adapter = GameSearchTrajectoryAdapter(excluded_decision_type=OpponentDecision)
         self.encoder = GameSearchSampleEncoder()
         self.reference_player = reference_player
         self.games_per_round = games_per_round
         self.updates_per_round = updates_per_round
         self.batch_size = batch_size
         self.checkpoint_interval = checkpoint_interval
+        self.checkpoint_episodes = validate_milestones([] if checkpoint_episodes is None else checkpoint_episodes)
         self.plot_metrics = plot_metrics
         self.completed_rounds = 0
         self.completed_episodes = 0
@@ -106,12 +134,17 @@ class GameSelfPlayTrainer:
     def learner_updates(self) -> int:
         return self.learner.updates
 
-    def run_train_round(self) -> dict[str, float]:
+    def run_train_round(self, *, games: int | None = None) -> dict[str, float]:
+        games = self.games_per_round if games is None else games
+        if type(games) is not int or not 1 <= games <= self.games_per_round:
+            raise ValueError("games must be positive and at most games_per_round")
         if self._running_round:
             raise RuntimeError("A self-play round is already running or failed before completion")
         self._running_round = True
         new_positions = 0
-        for _ in range(self.games_per_round):
+        for _ in range(games):
+            if isinstance(self.collector.agent, MixedOpponentAgent):
+                self.collector.agent.start_episode()
             self.collector.reset()
             records = self.collector.collect_trajectory(lambda steps, state: False, mode="collect")
             if not records or not self.collector.environment.is_episode_over():
@@ -119,6 +152,10 @@ class GameSelfPlayTrainer:
             samples = self.collector.get_trajectory(self.trajectory_adapter)
             self.replay.extend(samples)
             self.completed_episodes += 1
+            if isinstance(self.collector.agent, MixedOpponentAgent):
+                self.collector.agent.update_mistake_rate()
+                self.logger.log_scalar("opponent_mistake_rate", self.collector.agent.opponent.mistake_rate,
+                                       episode=self.completed_episodes)
             self.environment_steps += len(records)
             self.generated_positions += len(samples)
             new_positions += len(samples)
@@ -149,7 +186,7 @@ class GameSelfPlayTrainer:
                     mean_losses[name] = mean_losses.get(name, 0.0) + metrics[name] / self.updates_per_round
         self.completed_rounds += 1
         summary = {
-            "round": float(self.completed_rounds), "new_positions": float(new_positions),
+            "round": float(self.completed_rounds), "games": float(games), "new_positions": float(new_positions),
             "replay_size": float(len(self.replay)), "updates": float(updates),
             "sampled_positions": float(updates * self.batch_size),
             "samples_per_new_position": updates * self.batch_size / new_positions if new_positions else 0.0,
@@ -167,13 +204,33 @@ class GameSelfPlayTrainer:
                 self.save_results(plot=False)
         self.save_results()
 
+    def train_until(self, num_episodes: int):
+        if type(num_episodes) is not int or num_episodes < 1 or num_episodes < self.completed_episodes:
+            raise ValueError("num_episodes must be positive and at least the restored episode count")
+        validate_milestones(self.checkpoint_episodes, total=num_episodes)
+        if num_episodes == self.completed_episodes:
+            return
+        with tqdm(total=num_episodes, initial=self.completed_episodes) as progress:
+            while self.completed_episodes < num_episodes:
+                boundary = min([num_episodes, *(n for n in self.checkpoint_episodes if n > self.completed_episodes)])
+                games = min(self.games_per_round, boundary - self.completed_episodes)
+                self.run_train_round(games=games)
+                progress.update(games)
+                if self.completed_episodes < num_episodes and (
+                    self.completed_rounds % self.checkpoint_interval == 0 or self.completed_episodes in self.checkpoint_episodes
+                ):
+                    self.save_results(plot=False)
+        self.save_results()
+
     def _checkpoint_metadata(self) -> dict:
         optimizer = self.learner.optimizer
         return {
             "algorithm": "alphazero",
-            "model_spec": self.model_spec | {
-                "observation": "own_opponent_next_turn_v1", "input_dim": MODEL_IN_DIM,
-            },
+            "model_spec": self.learner.model.spec,
+            **({"initial_model": self.initial_model} if self.initial_model is not None else {}),
+            **({"checkpoint_episodes": list(self.checkpoint_episodes)} if self.checkpoint_episodes else {}),
+            **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
+            **({"opponent_mode": self.opponent, "opponent": self.opponent_kwargs} if self.opponent is not None else {}),
             "win_count": WIN_COUNT,
             "reference_player": self.reference_player,
             "search": asdict(self.search_config),
@@ -199,6 +256,7 @@ class GameSelfPlayTrainer:
             "format_version": CHECKPOINT_VERSION,
             "metadata": self._checkpoint_metadata(),
             "learner": self.learner.state_dict(),
+            **({"opponent_state": self.collector.agent.state_dict()} if isinstance(self.collector.agent, MixedOpponentAgent) else {}),
             "replay": self.replay.state_dict(),
             "counters": {name: getattr(self, name) for name in (
                 "completed_rounds", "completed_episodes", "environment_steps",
@@ -209,9 +267,7 @@ class GameSelfPlayTrainer:
             "cuda_rng_states": torch.cuda.get_rng_state_all() if next(self.learner.model.parameters()).is_cuda else [],
             "logs": self.logger.state_dict(),
         }
-        temporary = self.checkpoint_path.with_suffix(".pt.tmp")
-        torch.save(checkpoint, temporary)
-        temporary.replace(self.checkpoint_path)
+        save_checkpoint(checkpoint, self.checkpoint_path, episode=self.completed_episodes, milestones=self.checkpoint_episodes)
         self.logger.save_csv()
         should_plot = self.plot_metrics if plot is None else plot
         if should_plot:
@@ -221,9 +277,13 @@ class GameSelfPlayTrainer:
         if self._running_round:
             raise RuntimeError("Cannot restore a self-play checkpoint during a round")
         checkpoint = load_checkpoint(path if path is not None else self.checkpoint_path)
+        if "version" in self.learner.model.spec:
+            validate_spec(checkpoint["metadata"].get("model_spec"), algorithm="alphazero")
         if checkpoint["metadata"] != self._checkpoint_metadata():
             raise ValueError("Checkpoint does not match this self-play trainer's configuration")
         self.learner.load_state_dict(checkpoint["learner"])
+        if isinstance(self.collector.agent, MixedOpponentAgent):
+            self.collector.agent.load_state_dict(checkpoint["opponent_state"])
         self.replay.load_state_dict(checkpoint["replay"])
         for name in ("completed_rounds", "completed_episodes", "environment_steps", "generated_positions", "sampled_positions"):
             setattr(self, name, checkpoint["counters"][name])

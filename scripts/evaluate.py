@@ -8,13 +8,14 @@ import torch
 # internal
 from src.game.agent import GameAgent, TacticalAgent
 from src.game.environment import GameEnvironment
-from src.game.models import GameLinearModel, build_model, model_spec, spec_options
+from src.game.models import GameLinearModel, build_checkpoint_model
+from src.game.models.specification import required_roles
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, SelectionStrategy, UniformRandom
 from src.rl.train.checkpoint import load_checkpoint
 
 
 def greedy_strategy(algorithm: str) -> SelectionStrategy:
-    heads = model_spec(algorithm)["heads"]
+    heads = required_roles(algorithm)
     if "policy" in heads:
         return PolicySampling()
     if "action_value" in heads:
@@ -38,16 +39,13 @@ def evaluate(
     if type(seed) is not int:
         raise ValueError("seed must be an integer")
     if algorithm is not None:
-        model_spec(algorithm)
+        required_roles(algorithm)
     checkpoint = load_checkpoint(checkpoint_path)
     if algorithm is not None and checkpoint["metadata"]["algorithm"] != algorithm:
         raise ValueError(f"Checkpoint is not a compatible {algorithm.upper()} model")
     algorithm = checkpoint["metadata"]["algorithm"]
-    model_options = spec_options(checkpoint["metadata"]["model_spec"])
-    if checkpoint["metadata"]["model_spec"] != model_spec(algorithm, **model_options):
-        raise ValueError("Checkpoint does not match a supported model for its algorithm")
     strategy = greedy_strategy(algorithm)
-    model = build_model(algorithm, **model_options)
+    model = build_checkpoint_model(checkpoint["metadata"]["model_spec"], algorithm=algorithm)
     model.load_state_dict(checkpoint["learner"]["model"], strict=True)
     model.eval()
     greedy = GameAgent(
@@ -80,7 +78,7 @@ def evaluate(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate a trained model against a random or tactical opponent from both seats")
-    parser.add_argument("--checkpoint", type=Path, default=Path("runs/dqn/checkpoint.pt"))
+    parser.add_argument("--checkpoint", type=Path, default=Path("runs/dqn/resnet/self_play/checkpoint.pt"))
     parser.add_argument("--algorithm", help="Require the checkpoint to match this algorithm")
     parser.add_argument("--games", type=int, default=20)
     parser.add_argument("--seed", type=int, default=543)

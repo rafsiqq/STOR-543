@@ -2,22 +2,23 @@
 
 # external
 import torch
+from torch import nn
 
 # internal
 from src.game.elements import GameAction, GameReward, GameState
-from src.game.models import GameLinearModel, GameObservationEncoder
+from src.game.models import GameObservationEncoder
 from src.rl.models import Prediction
 from src.rl.plan.mcts import LeafEvaluation, MCTSAdapter
 
 
 class Connect6MCTSAdapter(MCTSAdapter):
 
-    def __init__(self, reference_player: int, evaluator_model: GameLinearModel):
+    def __init__(self, reference_player: int, evaluator_model: nn.Module):
         super().__init__()
 
         self.reference_player: int = reference_player
         self.encoder: GameObservationEncoder = GameObservationEncoder()
-        self.evaluator: GameLinearModel = evaluator_model
+        self.evaluator: nn.Module = evaluator_model
 
     def get_selection_sign(self, state: GameState):
         return 1 if state.get_player_index() == self.reference_player else -1

@@ -7,18 +7,19 @@ import torch
 # internal
 from src.game.elements import GameAction, GameState
 from src.game.environment import GameSimulator
-from src.game.models import GameLinearModel
+from src.game.models import build_from_spec, build_model
+from src.game.models.specification import resolved_spec
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 
 
 def make_model():
-    model = GameLinearModel(policy=True, value=True, dtype=torch.float64)
+    model = build_model("alphazero", "feedforward", dtype=torch.float64)
     with torch.no_grad():
         for parameter in model.parameters():
             parameter.zero_()
-        model.policy_head.bias[0] = 1000
-        model.policy_head.bias[1] = torch.log(torch.tensor(3.0, dtype=torch.float64))
-        model.value_head.bias.fill_(0.6)
+        model.models["policy"].head.bias[0] = 1000
+        model.models["policy"].head.bias[1] = torch.log(torch.tensor(3.0, dtype=torch.float64))
+        model.models["value"].head.bias.fill_(0.6)
     return model
 
 
@@ -41,7 +42,7 @@ def test_adapter_masks_and_normalizes_priors_and_converts_value_perspective(refe
 def test_adapter_uses_inference_settings_and_restores_module_modes():
     model = make_model()
     model.train()
-    model.value_head.eval()
+    model.models["value"].head.eval()
     modes = [module.training for module in model.modules()]
     captured = []
     handle = model.register_forward_hook(
@@ -60,7 +61,7 @@ def test_adapter_uses_inference_settings_and_restores_module_modes():
 
 @pytest.mark.parametrize('heads', [{'policy': True}, {'value': True}])
 def test_adapter_requires_both_heads_and_restores_mode_after_failure(heads):
-    model = GameLinearModel(**heads)
+    model = build_from_spec(resolved_spec(list(heads), "feedforward", {"hidden_dims": [8], "activation": "relu"}))
     with pytest.raises(ValueError, match='policy and value heads'):
         Connect6MCTSAdapter(1, model).evaluate(GameState())
     assert model.training

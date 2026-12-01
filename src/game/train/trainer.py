@@ -9,7 +9,11 @@ from src.game.agent import GameAgent, LearnerSeatAdapter, MixedOpponentAgent, Ta
 from src.game.collect import GameCollector, GameTrajectoryAdapter, GameTransition
 from src.game.environment import GameEnvironment
 from src.game.learn import GameTransitionEncoder, ShapedTransitionEncoder
-from src.game.models import build_model, model_spec
+from src.game.models import build_checkpoint_model, model_spec
+from src.game.models.specification import validate_spec
+from src.game.train.opponent import opponent_options
+from src.game.train.optimizer import configure_optimizer
+from src.game.train.initialization import initialize_model
 from src.rl.agent.selection import EpsilonGreedy, KLENTSampling, PolicySampling, UniformRandom
 from src.rl.experience import StepRecord
 from src.rl.learn import (
@@ -24,22 +28,27 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         save_path: str,
         algorithm: str,
         *,
+        model: str | None = None,
         device: str = "cpu",
         seed: int | None = None,
         learner_kwargs: dict | None = None,
+        optimizer: dict | None = None,
         strategy_kwargs: dict | None = None,
         model_kwargs: dict | None = None,
         environment_kwargs: dict | None = None,
         opponent_kwargs: dict | None = None,
+        opponent: str | None = None,
         shaping_kwargs: dict | None = None,
         initial_model: str | None = None,
         epsilon_min: float = 0.01,
         epsilon_decay: float = 0.999,
         resume: bool = False,
         checkpoint_interval: int = 100,
+        checkpoint_episodes: list[int] | None = None,
         plot_metrics: bool = True,
     ):
-        self.model_spec = model_spec(algorithm, **(model_kwargs or {}))
+        spec = model_spec(algorithm, model, **(model_kwargs or {}))
+        self.model_spec = spec
         if not 0 <= epsilon_min <= 1 or not 0 < epsilon_decay <= 1:
             raise ValueError("Invalid epsilon schedule")
         if seed is not None and type(seed) is not int:
@@ -51,13 +60,11 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             raise ValueError("Legacy NumPy run; choose a new save_path for Torch training")
         if seed is not None:
             torch.manual_seed(seed)
-        model = build_model(algorithm, device=device, **(model_kwargs or {}))
+        model = build_checkpoint_model(spec, algorithm=algorithm, device=device)
         self.initial_model = initial_model
         if initial_model is not None and not resume:
-            pretrained = torch.load(initial_model, map_location=device, weights_only=True)
-            if pretrained["model_spec"] != self.model_spec:
-                raise ValueError("initial_model does not match the configured model")
-            model.load_state_dict(pretrained["model"], strict=True)
+            initialize_model(model, initial_model, device=device)
+        learner_kwargs, self.optimizer_spec = configure_optimizer(model, algorithm, optimizer, learner_kwargs)
         strategy_type = {
             "sarsa": EpsilonGreedy,
             "sarsa_lambda": EpsilonGreedy,
@@ -106,7 +113,8 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         self.epsilon_decay = epsilon_decay
         self.environment_kwargs = dict(environment_kwargs or {})
         environment = GameEnvironment(**self.environment_kwargs, generator=generator)
-        self.opponent_kwargs = dict(opponent_kwargs or {})
+        self.opponent = opponent
+        self.opponent_kwargs = opponent_options(opponent, opponent_kwargs)
         self.shaping_kwargs = dict(shaping_kwargs or {})
         transition_encoder = GameTransitionEncoder()
         if self.shaping_kwargs:
@@ -118,7 +126,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
                 raise ValueError("opponent_kwargs type must be 'tactical'")
             mixing = {
                 name: options.pop(name)
-                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target", "share_floor", "share_floor_episodes")
+                for name in ("rate", "move_share", "max_move_share", "share_gain", "share_smoothing", "share_target", "share_floor", "share_floor_episodes", "mistake_rate_final", "mistake_rate_episodes")
                 if name in options
             }
             agent = MixedOpponentAgent(agent, TacticalAgent(**options, generator=generator), **mixing)
@@ -131,6 +139,7 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             learner=learner,
             reward_metrics=self._reward_metrics,
             checkpoint_interval=checkpoint_interval,
+            checkpoint_episodes=checkpoint_episodes,
             plot_metrics=plot_metrics,
         )
         if resume:
@@ -142,6 +151,9 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
             return super().run_train_episode()
         agent.start_episode()
         metrics = super().run_train_episode()
+        agent.update_mistake_rate()
+        if self.opponent == "tactical":
+            self.logger.log_scalar("opponent_mistake_rate", agent.opponent.mistake_rate, episode=self.completed_episodes)
         if agent.opponent_seat is not None:
             agent.record_result(metrics["result_vs_opponent"])
             self.logger.log_scalar("opponent_move_share", agent.move_share, episode=self.completed_episodes)
@@ -167,7 +179,10 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
     def _checkpoint_metadata(self) -> dict:
         return {
             "algorithm": self.algorithm,
-            "model_spec": self.model_spec,
+            "model_spec": self.learner.model.spec,
+            **({"checkpoint_episodes": list(self.checkpoint_episodes)} if self.checkpoint_episodes else {}),
+            **({"optimizer_spec": self.optimizer_spec} if self.optimizer_spec is not None else {}),
+            **({"opponent_mode": self.opponent} if self.opponent is not None else {}),
             "epsilon_min": self.epsilon_min,
             "epsilon_decay": self.epsilon_decay,
         } | ({"environment": self.environment_kwargs} if self.environment_kwargs else {}) | (
@@ -182,6 +197,11 @@ class GameTrainer(EpisodicTrainer[GameTransition]):
         if isinstance(agent, MixedOpponentAgent):
             state["opponent"] = agent.state_dict()
         return state
+
+    def _restore_metadata(self, metadata: dict):
+        if "version" in self.model_spec:
+            validate_spec(metadata.get("model_spec"), algorithm=self.algorithm)
+        super()._restore_metadata(metadata)
 
     def _restore_strategy_state(self, state: dict):
         strategy = self.collector.agent.strategy

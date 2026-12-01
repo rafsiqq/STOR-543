@@ -11,9 +11,9 @@ import yaml
 
 # internal
 from src.game.agent import GameAgent
-from src.game.constants import BOARD_SIZE, MODEL_IN_DIM, WIN_COUNT
+from src.game.constants import BOARD_SIZE, WIN_COUNT
 from src.game.environment import GameSimulator
-from src.game.models import build_model, model_spec, spec_options
+from src.game.models import build_checkpoint_model
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling
@@ -28,7 +28,7 @@ METHOD_NAMES = {
     'actor_critic': 'Actor Critic', 'sarsa': 'SARSA', 'sarsa_lambda': 'SARSA Lambda',
     'dqn': 'DQN', 'ppo': 'PPO', 'klent': 'KLENT', 'alphazero': 'AlphaZero MCTS',
 }
-NETWORK_NAMES = {'linear': 'Linear', 'conv_q': 'Convolutional', 'conv_policy_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
+NETWORK_NAMES = {'cnn': 'Convolutional', 'feedforward': 'Feedforward', 'linear': 'Linear', 'conv_q': 'Convolutional', 'conv_policy_q': 'Convolutional', 'resnet': 'ResNet', 'restnet': 'ResTNet'}
 
 
 class RouteConfig(BaseModel):
@@ -36,13 +36,16 @@ class RouteConfig(BaseModel):
 
     id: str = Field(pattern=r'^[a-z][a-z0-9_-]*$')
     name: str = Field(min_length=1)
-    run_dir: Path
+    run_dir: Path | None = None
+    checkpoint: Path | None = None
     algorithm: Literal['actor_critic', 'sarsa', 'sarsa_lambda', 'dqn', 'ppo', 'klent', 'alphazero']
     board_sizes: list[Literal[19, 13, 9]] = Field(default_factory=lambda: [BOARD_SIZE], min_length=1)
     max_simulations: int | None = Field(default=None, gt=0, strict=True)
 
     @model_validator(mode='after')
     def validate_model_board_size(self):
+        if (self.run_dir is None) == (self.checkpoint is None):
+            raise ValueError('Specify exactly one of run_dir or checkpoint')
         if self.board_sizes != [BOARD_SIZE]:
             raise ValueError(f'The current model architecture requires board_sizes: [{BOARD_SIZE}]')
         if self.max_simulations is not None and self.algorithm != 'alphazero':
@@ -53,22 +56,19 @@ class RouteConfig(BaseModel):
 class ModelMethod:
     def __init__(self, config: RouteConfig):
         self.config = config
-        run_dir = config.run_dir
-        if not run_dir.is_absolute():
-            run_dir = PROJECT_ROOT / run_dir
-        checkpoint = load_checkpoint(run_dir / 'checkpoint.pt')
+        checkpoint_path = config.checkpoint if config.checkpoint is not None else config.run_dir / 'checkpoint.pt'
+        if not checkpoint_path.is_absolute():
+            checkpoint_path = PROJECT_ROOT / checkpoint_path
+        checkpoint = load_checkpoint(checkpoint_path)
         metadata = checkpoint['metadata']
-        model_algorithm = 'actor_critic' if config.algorithm == 'alphazero' else config.algorithm
-        model_options = spec_options(metadata['model_spec'])
-        expected_spec = model_spec(model_algorithm, **model_options)
         if config.algorithm == 'alphazero':
-            expected_spec |= {'observation': 'own_opponent_next_turn_v1', 'input_dim': MODEL_IN_DIM}
             if metadata['win_count'] != WIN_COUNT:
                 raise ValueError('Checkpoint game rules do not match Connect6')
-        if metadata['algorithm'] != config.algorithm or metadata['model_spec'] != expected_spec:
-            raise ValueError('Checkpoint architecture or algorithm does not match route configuration')
-        model = build_model(model_algorithm, **model_options)
-        self.network = NETWORK_NAMES[expected_spec['architecture']]
+        if metadata['algorithm'] != config.algorithm:
+            raise ValueError('Checkpoint algorithm does not match route configuration')
+        model = build_checkpoint_model(metadata['model_spec'], algorithm=config.algorithm)
+        spec = metadata['model_spec']
+        self.network = NETWORK_NAMES[spec.get('family', spec.get('architecture'))]
         weights = checkpoint['learner']['model']
         for name, tensor in weights.items():
             if not isinstance(tensor, torch.Tensor) or not tensor.is_floating_point() or not torch.isfinite(tensor).all():

@@ -1,5 +1,5 @@
 id: dqn
 name: DQN
-run_dir: runs/dqn
+run_dir: runs/dqn/resnet/self_play
 algorithm: dqn
 board_sizes: [13]

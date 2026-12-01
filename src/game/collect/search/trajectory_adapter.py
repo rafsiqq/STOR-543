@@ -12,6 +12,9 @@ from src.rl.plan import SearchDecision
 
 
 class GameSearchTrajectoryAdapter(TrajectoryAdapter[GameSearchSample]):
+    def __init__(self, *, excluded_decision_type: type | None = None):
+        self.excluded_decision_type = excluded_decision_type
+
     def adapt_records(self, records: list[StepRecord]) -> list[GameSearchSample]:
         if not records:
             return []
@@ -33,6 +36,8 @@ class GameSearchTrajectoryAdapter(TrajectoryAdapter[GameSearchSample]):
         samples = []
         for index, record in enumerate(records):
             decision = record.decision
+            if self.excluded_decision_type is not None and isinstance(decision, self.excluded_decision_type):
+                continue
             if not isinstance(decision, SearchDecision):
                 raise ValueError("Search trajectories require SearchDecision records")
             state = record.state

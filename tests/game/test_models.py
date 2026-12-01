@@ -9,7 +9,8 @@ import torch
 from src.game.agent import GameAgent
 from src.game.constants import BOARD_SIZE, MODEL_IN_DIM
 from src.game.elements import GameState
-from src.game.models import GameConvQModel, GameLinearModel, GameObservationEncoder, model_spec
+from src.game.models import GameObservationEncoder, build_from_spec, build_model, model_spec
+from src.game.models.specification import ROLES, resolved_spec
 from src.rl.agent.selection import EpsilonGreedy, PolicySampling, UniformRandom
 
 
@@ -53,23 +54,24 @@ def test_encoding_empty_batch_includes_next_turn_dimensions():
 
 
 def test_combined_model_heads_keep_batch_dimensions():
-    model = GameLinearModel(policy=True, value=True, action_value=True)
+    model = build_from_spec(resolved_spec(ROLES, "feedforward", {"hidden_dims": [8], "activation": "relu"}))
     prediction = model(torch.zeros(3, MODEL_IN_DIM))
     assert prediction.policy_logits.shape == prediction.action_values.shape == (3, BOARD_SIZE ** 2)
     assert prediction.values.shape == (3,)
 
 
 def test_dqn_convolutional_model_preserves_row_major_action_indices():
-    model = GameConvQModel()
-    convolutions = [layer for layer in model.trunk if isinstance(layer, torch.nn.Conv2d)]
+    model = build_model("dqn", "cnn")
+    branch = model.models["action_value"]
+    convolutions = [layer for layer in branch.backbone.layers if isinstance(layer, torch.nn.Conv2d)]
     with torch.no_grad():
         for layer in convolutions:
             layer.weight.zero_()
             layer.bias.zero_()
             layer.weight[0, 0, 1, 1] = 1
-        model.output.weight.zero_()
-        model.output.bias.zero_()
-        model.output.weight[0, 0, 0, 0] = 1
+        branch.head[0].weight.zero_()
+        branch.head[0].bias.zero_()
+        branch.head[0].weight[0, 0, 0, 0] = 1
     observation = torch.zeros(1, MODEL_IN_DIM)
     row, col = 4, 7
     observation[0, row * BOARD_SIZE + col] = 1
@@ -79,39 +81,29 @@ def test_dqn_convolutional_model_preserves_row_major_action_indices():
     assert prediction.action_values[0, row * BOARD_SIZE + col].item() == 1
 
 
-def test_dqn_model_spec_is_distinct_and_existing_specs_stay_linear():
-    assert model_spec("dqn") == {
-        "architecture": "conv_q",
-        "board_size": BOARD_SIZE,
-        "observation": "own_opponent_v1",
-        "heads": ["action_value"],
-        "channels": 32,
-        "layers": 4,
+@pytest.mark.parametrize("family", ["cnn", "feedforward"])
+def test_method_specs_use_selected_family_and_required_roles(family):
+    expected_roles = {
+        "actor_critic": ["policy", "value"], "alphazero": ["policy", "value"],
+        "sarsa": ["action_value"], "dqn": ["action_value"],
+        "td_lambda": ["value"], "sarsa_lambda": ["action_value"],
     }
-    expected_heads = {
-        "actor_critic": ["policy", "value"],
-        "sarsa": ["action_value"],
-        "td_lambda": ["value"],
-        "sarsa_lambda": ["action_value"],
-    }
-    for algorithm, heads in expected_heads.items():
-        assert model_spec(algorithm) == {
-            "architecture": "linear",
-            "board_size": BOARD_SIZE,
-            "observation": "own_opponent_v1",
-            "heads": heads,
-        }
+    for algorithm, roles in expected_roles.items():
+        spec = model_spec(algorithm, family)
+        assert spec["family"] == family
+        assert spec["roles"] == roles
+        assert spec["shared_weights"] is False
 
 
 def test_agent_masks_illegal_actions_and_restores_module_mode():
     board = np.zeros((BOARD_SIZE, BOARD_SIZE))
     board[0, 0] = 1
-    model = GameLinearModel(policy=True, value=True)
+    model = build_model("actor_critic", "feedforward")
     with torch.no_grad():
-        model.policy_head.weight.zero_()
-        model.policy_head.bias.zero_()
-        model.policy_head.bias[0] = 100
-        model.policy_head.bias[1] = 5
+        model.models["policy"].head.weight.zero_()
+        model.models["policy"].head.bias.zero_()
+        model.models["policy"].head.bias[0] = 100
+        model.models["policy"].head.bias[1] = 5
     agent = GameAgent(model, PolicySampling(), generator=torch.Generator().manual_seed(5))
     decision = agent.act(GameState(board), mode="evaluate")
     assert decision.action_taken.flattened_index() == 1
@@ -127,7 +119,7 @@ def test_agent_masks_illegal_actions_and_restores_module_mode():
 
 def test_value_only_agent_uses_a_fixed_uniform_behavior_policy():
     state = GameState()
-    model = GameLinearModel(value=True)
+    model = build_model("td_lambda", "feedforward")
     agent = GameAgent(model, UniformRandom(), generator=torch.Generator().manual_seed(10))
     for _ in range(5):
         decision = agent.act(state)
@@ -141,7 +133,7 @@ def test_selection_strategies_return_legal_actions_without_retaining_gradients(s
     board = np.zeros((BOARD_SIZE, BOARD_SIZE))
     board[0, 0] = 1
     state = GameState(board)
-    model = GameLinearModel(policy=True, action_value=True)
+    model = build_from_spec(resolved_spec(["policy", "action_value"], "feedforward", {"hidden_dims": [8], "activation": "relu"}))
     agent = GameAgent(model, strategy, generator=torch.Generator().manual_seed(543))
     decision = agent.act(state)
     assert decision.action_taken in state.get_valid_actions()

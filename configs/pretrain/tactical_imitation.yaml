@@ -1,0 +1,12 @@
+save_path: runs/pretrained/ppo/resnet.pt
+algorithm: ppo
+model: resnet
+dataset_path: runs/pretraining/tactical_dataset.pt
+games: 500
+validation_games: 50
+epochs: 8
+batch_size: 256
+learning_rate: 0.001
+max_noise: 0.5
+random_opening_stones: 8
+seed: 543

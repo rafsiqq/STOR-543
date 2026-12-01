@@ -182,12 +182,13 @@ def test_web_routes_and_evaluation_rebuild_the_checkpoint_architecture(tmp_path)
 
 
 def test_example_resnet_config_builds_a_resnet(tmp_path):
-    path = Path(__file__).resolve().parents[2] / "configs" / "train" / "actor_critic_resnet.yaml"
+    path = Path(__file__).resolve().parents[2] / "configs" / "train" / "one_step_actor_critic.yaml"
     kwargs, episodes = load_config(path)
     kwargs["save_path"] = str(tmp_path / "run")
+    kwargs["model"] = "resnet"
     trainer = GameTrainer(**kwargs)
     assert episodes > 0
-    assert isinstance(trainer.learner.model, GameResidualModel)
+    assert trainer.learner.model.spec["family"] == "resnet"
 
 
 def test_yaml_cli_trains_one_resnet_episode_and_rejects_bad_model_options(tmp_path, scripted, capsys):

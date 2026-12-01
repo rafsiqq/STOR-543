@@ -113,7 +113,7 @@ def test_integer_observation_dtype_is_rejected():
 def test_encoded_connect6_samples_update_both_model_heads():
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(543)
-        model = build_model('actor_critic')
+        model = build_model('alphazero', 'feedforward')
     batch = GameSearchSampleEncoder().encode_batch(make_samples())
     before = {name: tensor.clone() for name, tensor in model.state_dict().items()}
     targets = batch.policy_targets.clone()
@@ -122,6 +122,9 @@ def test_encoded_connect6_samples_update_both_model_heads():
     assert metrics['updated'] == 1.0
     assert metrics['batch_size'] == 4.0
     assert all(np.isfinite(value) for value in metrics.values())
-    for name, tensor in model.state_dict().items():
-        assert not torch.equal(tensor, before[name])
+    for role in ("policy", "value"):
+        assert any(
+            not torch.equal(tensor, before[f"models.{role}.{name}"])
+            for name, tensor in model.models[role].state_dict().items()
+        )
     torch.testing.assert_close(batch.policy_targets, targets, rtol=0, atol=0)

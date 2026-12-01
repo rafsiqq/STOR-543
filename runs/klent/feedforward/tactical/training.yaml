@@ -1,0 +1,32 @@
+save_path: /playpen-nas-ssd4/aliu06/UNC/COMP-543/runs/klent/feedforward/tactical
+algorithm: klent
+device: cpu
+seed: 8
+resume: false
+checkpoint_interval: 100
+strategy_kwargs:
+  alpha: 0.03
+  beta: 0.1
+learner_kwargs:
+  return_lambda: 0.8824969
+  discount: 1.0
+  buffer_size: 2048
+  batch_size: 128
+  epochs: 1
+  value_loss_weight: 1.0
+  max_grad_norm: 10.0
+model: feedforward
+opponent: tactical
+checkpoint_episodes:
+- 1000
+- 2000
+- 3000
+optimizer:
+  name: adam
+  learning_rate: 0.001
+  weight_decay: 0.0
+num_episodes: 3000
+opponent_kwargs:
+  mistake_rate: 0.8
+  mistake_rate_final: 0.0
+  mistake_rate_episodes: 2500

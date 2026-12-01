@@ -1,0 +1,29 @@
+model: feedforward
+save_path: /playpen-nas-ssd4/aliu06/UNC/COMP-543/runs/alphazero/feedforward/self_play
+algorithm: alphazero
+device: cpu
+seed: 254
+resume: false
+games_per_round: 4
+updates_per_round: 4
+batch_size: 128
+search_kwargs:
+  max_simulations: 32
+replay_kwargs:
+  capacity: 50000
+  min_size: 512
+learner_kwargs:
+  value_loss_weight: 1.0
+  max_grad_norm: 1.0
+checkpoint_interval: 10
+plot_metrics: false
+opponent: self_play
+checkpoint_episodes:
+- 1000
+- 2000
+- 3000
+optimizer:
+  name: adamw
+  learning_rate: 0.001
+  weight_decay: 0.0001
+num_episodes: 3000
