@@ -1,9 +1,9 @@
 model: feedforward
-save_path: runs/sarsa_lambda/feedforward/self_play
+save_path: runs/sarsa/feedforward/self_play
 num_episodes: 3000
-algorithm: sarsa_lambda
+algorithm: sarsa
 device: cpu
-seed: 13
+seed: 16
 resume: false
 strategy_kwargs:
   epsilon: 0.2
@@ -11,7 +11,7 @@ epsilon_min: 0.01
 epsilon_decay: 0.999
 learner_kwargs:
   discount: 0.99
-  trace_lambda: 0.8
+  max_grad_norm: 1.0
 opponent: self_play
 checkpoint_episodes:
 - 1000

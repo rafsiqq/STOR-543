@@ -2,7 +2,7 @@ save_path: runs/klent/feedforward/self_play
 num_episodes: 3000
 algorithm: klent
 device: cpu
-seed: 1
+seed: 8
 resume: false
 checkpoint_interval: 100
 strategy_kwargs:

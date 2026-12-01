@@ -2,13 +2,13 @@ model: feedforward
 save_path: runs/alphazero/feedforward/self_play
 algorithm: alphazero
 device: cpu
-seed: 543
+seed: 254
 resume: false
 games_per_round: 4
 updates_per_round: 4
 batch_size: 128
 search_kwargs:
-  max_simulations: 64
+  max_simulations: 32
 replay_kwargs:
   capacity: 50000
   min_size: 512

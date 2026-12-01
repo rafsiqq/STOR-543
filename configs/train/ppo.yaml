@@ -2,7 +2,7 @@ save_path: runs/ppo/feedforward/self_play
 num_episodes: 3000
 algorithm: ppo
 device: cpu
-seed: 543
+seed: 118
 resume: false
 checkpoint_interval: 200
 learner_kwargs:
