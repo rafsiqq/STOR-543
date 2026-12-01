@@ -1,0 +1,35 @@
+model: feedforward
+save_path: /playpen-nas-ssd4/aliu06/UNC/COMP-543/runs/double_dqn/feedforward/tactical
+algorithm: dqn
+device: cpu
+seed: 1
+resume: false
+checkpoint_interval: 100
+strategy_kwargs:
+  epsilon: 1.0
+epsilon_min: 0.05
+epsilon_decay: 0.998
+learner_kwargs:
+  discount: 0.99
+  batch_size: 32
+  buffer_capacity: 25000
+  warmup_transitions: 2000
+  update_every: 4
+  target_update_interval: 500
+  max_grad_norm: 10.0
+  double_q: true
+  target_clip: 1.0
+opponent: tactical
+checkpoint_episodes:
+- 1000
+- 2000
+- 3000
+optimizer:
+  name: adam
+  learning_rate: 0.001
+  weight_decay: 0.0
+num_episodes: 3000
+opponent_kwargs:
+  mistake_rate: 0.8
+  mistake_rate_final: 0.0
+  mistake_rate_episodes: 2500
