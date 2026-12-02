@@ -16,7 +16,7 @@ from src.game.environment import GameSimulator
 from src.game.models import build_checkpoint_model
 from src.game.plan.mcts_adapter import Connect6MCTSAdapter
 from src.rl.agent.search_agent import SearchAgent
-from src.rl.agent.selection import EpsilonGreedy, PolicySampling
+from src.rl.agent.selection import ActMode, EpsilonGreedy, KLENTSampling, PolicySampling
 from src.rl.plan.mcts import MCTSConfig, MonteCarloTreeSearch
 from src.rl.train.checkpoint import load_checkpoint
 from src.game.elements import GameState
@@ -75,14 +75,6 @@ class ModelMethod:
                 raise ValueError(f'{name}: expected finite floating-point Torch weights')
         model.load_state_dict(weights, strict=True)
         model.eval()
-        strategies = {
-            'actor_critic': PolicySampling(),
-            'sarsa': EpsilonGreedy(epsilon=0.0),
-            'sarsa_lambda': EpsilonGreedy(epsilon=0.0),
-            'dqn': EpsilonGreedy(epsilon=0.0),
-            'ppo': PolicySampling(),
-            'klent': PolicySampling(),
-        }
         if config.algorithm == 'alphazero':
             reference_player = metadata['reference_player']
             if type(reference_player) is not int or reference_player not in (1, 2):
@@ -94,7 +86,15 @@ class ModelMethod:
             search = MonteCarloTreeSearch(MCTSConfig(simulations), GameSimulator(), adapter)
             self.agent = SearchAgent(search)
         else:
-            self.agent = GameAgent(model, strategies[config.algorithm])
+            if config.algorithm in ('sarsa', 'sarsa_lambda', 'dqn'):
+                strategy = EpsilonGreedy(epsilon=checkpoint['strategy']['epsilon'])
+            elif config.algorithm == 'klent':
+                strategy = KLENTSampling(
+                    alpha=checkpoint['learner']['alpha'], beta=checkpoint['learner']['beta'],
+                )
+            else:
+                strategy = PolicySampling()
+            self.agent = GameAgent(model, strategy)
         self._lock = Lock()
 
     def metadata(self) -> dict:
@@ -104,7 +104,9 @@ class ModelMethod:
             'method': METHOD_NAMES[self.config.algorithm], 'network': self.network,
         }
 
-    def suggest(self, board: list[list[int]], current_player: int) -> int | None:
+    def suggest(self, board: list[list[int]], current_player: int, *, mode: ActMode = "evaluate") -> int | None:
+        if mode not in ("collect", "evaluate"):
+            raise ValueError(f"Unknown action mode: {mode!r}")
         array = np.asarray(board, dtype=np.int8)
         state = GameState(np.where(array == -1, 2, array))
         if state.is_terminal():
@@ -113,7 +115,7 @@ class ModelMethod:
         if player != state.get_player_index():
             raise ValueError('Requested player does not match the board turn')
         with self._lock:
-            decision = self.agent.act(state, mode="evaluate")
+            decision = self.agent.act(state, mode=mode)
         return decision.action_taken.flattened_index()
 
 

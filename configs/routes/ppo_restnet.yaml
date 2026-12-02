@@ -1,5 +1,0 @@
-id: ppo_restnet
-name: PPO ResTNet
-run_dir: runs/ppo_restnet_deep_finetune
-algorithm: ppo
-board_sizes: [13]

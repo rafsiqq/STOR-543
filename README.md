@@ -58,6 +58,11 @@ time (including two-stone turns). Trained models require their configured board
 size; their options are disabled when the current game uses a different size.
 Changing the board-size selector starts a new game immediately.
 
+Each trained player has a **Greedy** / **Sample** move selector. Greedy is the
+default. Sample uses the checkpoint's current epsilon for SARSA, SARSA(lambda),
+and DQN; the policy distribution for Actor Critic and PPO; KLENT's improved
+policy with its saved alpha and beta; and MCTS visit probabilities for AlphaZero.
+
 The frontend is plain HTML, CSS, and JavaScript in `src/display/static/`.
 `game.js` owns the browser's game rules; `app.js` renders the game and requests
 AI suggestions. It fetches the method catalog from `GET /api/methods` to populate
@@ -78,6 +83,9 @@ Response: `{"action": 2}`. Actions are zero-based flat indices: `row * size + co
 The board is square, size 1â€“19, with 0 empty, 1 Black, and -1 White.
 `current_player` is 1 or -1; `stones_left` is 1 or 2. A full board returns
 `{"action": null}`. Invalid request structure returns 422.
+
+For trained models, include `"mode": "collect"` to sample or
+`"mode": "evaluate"` for greedy selection. Omitting `mode` uses `evaluate`.
 
 The backend validates the payload shape and never applies the suggested move.
 Random chooses an empty intersection. Trained models use the Python game state

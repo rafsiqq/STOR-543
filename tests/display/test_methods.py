@@ -36,6 +36,8 @@ def test_routes_reconstruct_saved_architecture_without_current_yaml(tmp_path, mo
     payload = position()
     action = method.suggest(payload["board"], payload["current_player"])
     assert 0 <= action < BOARD_SIZE ** 2
+    action = method.suggest(payload["board"], payload["current_player"], mode="collect")
+    assert 0 <= action < BOARD_SIZE ** 2
 
 
 @pytest.fixture
@@ -64,6 +66,87 @@ def position(player=1):
     if player == -1:
         board[0][0] = 1
     return {'board': board, 'current_player': player, 'stones_left': 1 if player == 1 else 2}
+
+
+@pytest.mark.parametrize('algorithm', ['sarsa', 'sarsa_lambda', 'dqn', 'actor_critic', 'ppo', 'klent'])
+def test_sample_route_uses_checkpoint_policy(tmp_path, monkeypatch, algorithm):
+    run_dir = tmp_path / 'run'
+    options = {'alpha': 0.7, 'beta': 0.2} if algorithm == 'klent' else {}
+    trainer = GameTrainer(
+        str(run_dir), algorithm, model='feedforward', strategy_kwargs=options, plot_metrics=False,
+    )
+    value_policy = algorithm in ('sarsa', 'sarsa_lambda', 'dqn')
+    if value_policy:
+        trainer.collector.agent.strategy.epsilon = 0.23
+    with torch.no_grad():
+        for parameter in trainer.learner.model.parameters():
+            parameter.zero_()
+        for role, bias in [('policy', 1.0), ('action_value', 2.0)]:
+            if role in trainer.learner.model.models:
+                trainer.learner.model.models[role].head.bias[0] = 100
+                trainer.learner.model.models[role].head.bias[8] = bias
+    trainer.save_results()
+    routes = tmp_path / 'routes'
+    routes.mkdir()
+    (routes / 'saved.yaml').write_text(yaml.safe_dump({
+        'id': 'saved', 'name': 'Saved', 'algorithm': algorithm, 'run_dir': str(run_dir),
+    }))
+    sampled = []
+
+    def sample(weights, count, **kwargs):
+        sampled.append(weights.clone())
+        return torch.tensor([9])
+
+    monkeypatch.setattr(torch, 'multinomial', sample)
+    payload = position(-1)
+    with TestClient(create_app(routes)) as client:
+        for mode in (None, 'evaluate'):
+            body = payload if mode is None else payload | {'mode': mode}
+            assert client.post('/api/move/saved', json=body).json() == {'action': 8}
+        assert not sampled
+        response = client.post('/api/move/saved', json=payload | {'mode': 'collect'})
+        assert response.status_code == 200, response.text
+        assert response.json() == {'action': 9}
+        assert client.post('/api/move/saved', json=payload | {'mode': 'invalid'}).status_code == 422
+    assert len(sampled) == 1
+    weights = sampled[0]
+    if value_policy:
+        expected = torch.full_like(weights, 0.23 / (BOARD_SIZE ** 2 - 1))
+        expected[0] = 0
+        expected[8] += 0.77
+    else:
+        logits = torch.zeros_like(weights)
+        logits[0] = -torch.inf
+        logits[8] = (2.0 + 0.2) / 0.9 if algorithm == 'klent' else 1.0
+        expected = logits.softmax(dim=-1)
+    torch.testing.assert_close(weights, expected)
+
+
+def test_sample_search_route_uses_visit_distribution(configured_search_route, monkeypatch):
+    with TestClient(create_app(configured_search_route)) as client:
+        search = client.app.state.methods['alphazero'].agent.search
+        original_search = search.search
+        distributions = []
+
+        def search_position(state):
+            result = original_search(state)
+            distributions.append(result.get_action_probabilities())
+            return result
+
+        def sample(weights, count, **kwargs):
+            expected = torch.tensor(list(distributions[-1].values()), dtype=weights.dtype)
+            torch.testing.assert_close(weights, expected)
+            index = int(torch.nonzero(weights > 0)[-1].item())
+            return torch.tensor([index])
+
+        monkeypatch.setattr(search, 'search', search_position)
+        monkeypatch.setattr(torch, 'multinomial', sample)
+        response = client.post('/api/move/alphazero', json=position() | {'mode': 'collect'})
+        assert response.status_code == 200, response.text
+        assert len(distributions) == 1
+        actions = list(distributions[0])
+        expected = [action for action in actions if distributions[0][action] > 0][-1]
+        assert response.json() == {'action': expected.flattened_index()}
 
 
 def test_method_catalog_exposes_metadata_not_paths(configured_routes):

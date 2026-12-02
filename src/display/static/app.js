@@ -9,8 +9,8 @@ const error = document.querySelector("#error");
 const reset = document.querySelector("#reset");
 const size = document.querySelector("#size");
 const pickers = {
-  1: { method: document.querySelector("#black-method"), network: document.querySelector("#black-network") },
-  [-1]: { method: document.querySelector("#white-method"), network: document.querySelector("#white-network") },
+  1: { method: document.querySelector("#black-method"), network: document.querySelector("#black-network"), mode: document.querySelector("#black-mode") },
+  [-1]: { method: document.querySelector("#white-method"), network: document.querySelector("#white-network"), mode: document.querySelector("#white-mode") },
 };
 let state = createGame(Number(size.value));
 let busy = false;
@@ -94,6 +94,7 @@ async function playComputerTurns() {
         board: state.board,
         current_player: state.current_player,
         stones_left: state.stones_left,
+        mode: pickers[state.current_player].mode.value,
       });
       // AI output is a suggestion; frontend rules check every move.
       placeStone(state, result.action);
@@ -124,6 +125,8 @@ function render() {
     }
     picker.method.disabled = busy || !ready;
     picker.network.disabled = busy || !ready || picker.network.options.length < 2;
+    picker.mode.hidden = METHODS[picker.network.value]?.network == null;
+    picker.mode.disabled = busy || !ready || picker.mode.hidden;
   }
   document.querySelector("#status").textContent = statusLine(state);
   document.querySelector("#move-count").textContent = `${state.move_count} ${state.move_count === 1 ? "stone" : "stones"} played`;
