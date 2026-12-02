@@ -356,6 +356,18 @@ uv run pytest
 node --test tests/display/test_game.mjs
 ```
 
+To audit saved milestone checkpoints without separate CSV or console logs:
+
+```bash
+uv run python -m scripts.audit_checkpoints
+```
+
+The audit checks saved numerical state, embedded metric histories, and fixed legal
+position probes, writing `reports/checkpoint_stability/report.md` and `details.json`.
+For checkpoints you created and trust, `--trusted` enables faster pickle loading
+of large replay/history payloads. The default uses PyTorch's restricted loader.
+Finite state is evidence against numerical failure, not a test of playing strength.
+
 Tests cover game rules, collection boundaries, per-player terminal credit,
 analytical learner updates, checkpoint continuation, configuration, and web
 inference. MCTS tests cover analytical selection/backups, perspective conversion,
