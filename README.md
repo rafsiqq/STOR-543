@@ -304,6 +304,39 @@ To evaluate a milestone from both seats:
 uv run python -m scripts.evaluate --checkpoint runs/dqn/resnet/self_play/checkpoints/episode_1000.pt --opponent tactical
 ```
 
+To sweep all 60 retained checkpoints (SARSA, Double DQN, PPO, KLENT, and
+AlphaZero × both backbones × both training opponents × three milestones):
+
+```bash
+uv run python -m scripts.evaluate_sweep --games 100
+```
+
+This runs 360 matchups against random and 20%, 40%, 60%, 80%, and 100% tactical
+opponents, totaling 36,000 games with the default 100 games per matchup.
+Tactical percentage is the probability of using the tactical rules per stone;
+remaining moves are uniformly random. Games alternate the model's seat equally,
+so `--games` must be even. AlphaZero uses MCTS with its saved search settings;
+other models choose greedy legal moves. The same seed (default 543) initializes
+each matchup's opponent RNG, and inference runs on CPU with one Torch thread.
+
+Nested tqdm bars show completed matchups and games in the current matchup,
+including elapsed time and estimated time remaining.
+
+Results go to `reports/evaluation/win_rates.json` (override with `--output`).
+The JSON has a flat `results` list with model, algorithm, backbone, training
+opponent, checkpoint episode count/path, tactical percentage, search settings,
+seed, games, W/D/L counts, and win/draw/loss rates in [0, 1]. Win rate is
+`wins / games`, including draws in the denominator. Each completed matchup is
+saved atomically; `complete` stays false until the whole sweep finishes.
+Starting another sweep replaces the output as matchups finish.
+Missing selected checkpoints are reported before evaluation starts.
+
+Use filters for a smaller run:
+
+```bash
+uv run python -m scripts.evaluate_sweep --models sarsa ppo --backbones feedforward --training-opponents tactical --stages 3000 --games 20 --output reports/evaluation/subset.json
+```
+
 Browser routes accept either `run_dir` for its latest checkpoint, or `checkpoint`
 for a specific file, with paths relative to the project root:
 
