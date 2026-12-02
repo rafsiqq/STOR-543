@@ -337,6 +337,24 @@ Use filters for a smaller run:
 uv run python -m scripts.evaluate_sweep --models sarsa ppo --backbones feedforward --training-opponents tactical --stages 3000 --games 20 --output reports/evaluation/subset.json
 ```
 
+Generate win-rate figures from the saved evaluation JSON:
+
+```bash
+uv run python -m scripts.plot_evaluation
+```
+
+This writes six PNGs to `reports/evaluation/plots/`, one per tactical opponent
+rate (0% random, 20%, 40%, 60%, 80%, and 100%). Each figure has five model rows and four
+configuration columns: feedforward/self-play, feedforward/tactical,
+ResNet/self-play, and ResNet/tactical. Each cell compares the 1,000-, 2,000-,
+and 3,000-game checkpoints on a shared 0–100% win-rate scale.
+Missing or duplicate results are reported rather than plotted as zero.
+Use `--input` and `--output-dir` to change paths, or select a single rate:
+
+```bash
+uv run python -m scripts.plot_evaluation --tactical-percentages 60
+```
+
 Browser routes accept either `run_dir` for its latest checkpoint, or `checkpoint`
 for a specific file, with paths relative to the project root:
 
