@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 # internal
 from src.display.methods import PROJECT_ROOT, builtin_methods, load_methods
 from src.game.agent import TacticalAgent
+from src.rl.agent.selection import ActMode
 
 
 Cell = Annotated[int, Field(ge=-1, le=1, strict=True)]
@@ -24,6 +25,7 @@ class MoveRequest(BaseModel):
     board: list[BoardRow] = Field(min_length=1, max_length=19)
     current_player: int = Field(strict=True, ge=-1, le=1)
     stones_left: int = Field(ge=1, le=2, strict=True)
+    mode: ActMode = "evaluate"
 
     @model_validator(mode="after")
     def validate_position_shape(self):
@@ -72,7 +74,7 @@ def create_app(config_dir: str | Path | None = None) -> FastAPI:
                 sizes = ', '.join(f'{size} × {size}' for size in method.config.board_sizes)
                 raise HTTPException(status_code=422, detail=f'{method.config.name} supports board sizes: {sizes}')
             try:
-                return MoveResponse(action=method.suggest(request.board, request.current_player))
+                return MoveResponse(action=method.suggest(request.board, request.current_player, mode=request.mode))
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
         size = len(request.board)

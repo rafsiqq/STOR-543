@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Connect6</title>
     <link rel="stylesheet" href="/static/style.css?v=2">
-    <script src="/static/app.js?v=3" type="module"></script>
+    <script src="/static/app.js?v=4" type="module"></script>
 </head>
 
 <body>
@@ -37,9 +37,17 @@
                     </label>
                     <select id="black-method" disabled aria-label="Black method"></select>
                     <select id="black-network" class="network" disabled aria-label="Black network"></select>
+                    <select id="black-mode" class="network" disabled hidden aria-label="Black move selection">
+                        <option value="evaluate">Greedy</option>
+                        <option value="collect">Sample</option>
+                    </select>
                     <label for="white-method"><span class="player-dot white"></span> White</label>
                     <select id="white-method" disabled aria-label="White method"></select>
                     <select id="white-network" class="network" disabled aria-label="White network"></select>
+                    <select id="white-mode" class="network" disabled hidden aria-label="White move selection">
+                        <option value="evaluate">Greedy</option>
+                        <option value="collect">Sample</option>
+                    </select>
                     <label for="size">Board size</label>
                     <select id="size">
                         <option value="9">9 × 9</option>

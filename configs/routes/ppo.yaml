@@ -1,5 +1,5 @@
 id: ppo
 name: PPO
-run_dir: runs/ppo/feedforward/self_play
+run_dir: runs/ppo/resnet/self_play
 algorithm: ppo
 board_sizes: [13]

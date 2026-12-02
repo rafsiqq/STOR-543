@@ -1,0 +1,5 @@
+id: double_dqn
+name: Double DQN
+run_dir: runs/double_dqn/resnet/self_play
+algorithm: dqn
+board_sizes: [13]
