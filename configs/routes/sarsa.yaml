@@ -1,5 +1,5 @@
 id: td_action_value
 name: SARSA
-run_dir: runs/sarsa/feedforward/self_play
+run_dir: runs/sarsa/resnet/self_play
 algorithm: sarsa
 board_sizes: [13]
