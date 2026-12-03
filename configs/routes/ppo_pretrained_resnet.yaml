@@ -1,0 +1,5 @@
+id: ppo_pretrained_resnet
+name: PPO pretrained
+run_dir: runs/ppo_pretrained/resnet
+algorithm: ppo
+board_sizes: [13]
