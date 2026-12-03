@@ -1,0 +1,19 @@
+run_dir: runs/pretraining/foresight/restnet
+data_dir: runs/pretraining/foresight/data
+save_path: runs/ppo_pretrained/restnet/pretrained.pt
+shards: 32
+games_per_shard: 400
+workers: 8
+device: mps
+seed: 543
+epochs: 10
+batch_size: 256
+learning_rate: 0.001
+value_loss_weight: 0.5
+save_every: 500
+model_kwargs:
+  architecture: restnet
+  channels: 64
+  blocks: 8
+  layers: 3
+  attention_heads: 4

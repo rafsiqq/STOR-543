@@ -505,6 +505,15 @@ Ties are broken at random. `mistake_rate` is the probability of ignoring the
 rules and playing a uniformly random legal stone: 1.0 is the random player and
 0.0 is full strength.
 
+`foresight: true` adds one turn of lookahead for double threats, which the three
+rules above cannot see. A double threat is a set of fours that needs more than
+two stones to stop, so the opponent cannot answer it in one turn. With foresight
+the player blocks existing fours with a set of stones that stops all of them,
+plays a double threat of its own when it has one, and otherwise plays where it
+removes the most double threats the opponent could make next turn. It is off by
+default, so standardized runs are unchanged. Over 60 games against the default
+player it scored 11 wins, 48 draws and 1 loss.
+
 It serves three purposes. In the browser it is the built-in **Tactical** player.
 For measurement, it is a much stricter benchmark than the random player:
 
@@ -624,27 +633,30 @@ Checkpoints include any unfinished rollout, so resuming continues exactly.
 `ProximalPolicyOptimization.policy_loss` is the single method a KL-penalty
 variant needs to override; `generalized_advantages` is shared.
 
-#### The PPO method used for the trained bots
+#### Pretrained PPO bots
 
-PPO from random weights settled on racing for six and did not learn to block,
-whatever opponent it trained against. The trained PPO bots therefore use two
-stages:
+PPO from random weights settles on racing for six and does not learn to block.
+The **PPO pretrained** entries in the browser (ResNet and ResTNet) therefore use
+two stages:
 
-1. **Pretrain on the deterministic tactical player** (supervised): the network
-   learns to play the tactical player's move in each position.
-2. **Fine-tune with PPO** from those weights: half self-play, half games in
-   which a rising share of the opposing stones comes from the tactical player,
-   with potential-based shaping, small policy steps, and a value warm-up.
+1. **Pretrain on the foresight tactical player** (supervised): the network
+   learns that player's move in about 480,000 positions, many of them on
+   cluttered boards, with extra weight on positions where a four must be blocked
+   or a win is available.
+2. **Train with PPO** from those weights: half self-play, half games against
+   the foresight tactical player, with small policy steps and a value warm-up.
 
-The removed experiment YAML settings are preserved in
-[historical training experiments](docs/legacy-training-experiments.md).
+```bash
+uv run python -m scripts.pretrain_foresight runs/ppo_pretrained/restnet/pretraining.yaml
+uv run python -m scripts.train runs/ppo_pretrained/restnet/training.yaml
+uv run python -m scripts.blocking_gate runs/ppo_pretrained/restnet/checkpoint.pt
+```
 
-`runs/ppo_restnet_deep_finetune` holds the result (4,000 PPO games after
-pretraining), served as PPO / ResTNet in the browser. Over 200 games against the
-full-strength tactical player it scored 29 wins, 0 draws and 171 losses; the
-pretrained weights alone scored 16 wins, 33 draws and 151 losses. `runs/ppo` is
-the earlier linear model trained by PPO from random weights; it beats the random
-player and loses every game to the tactical player.
+Pretraining stops cleanly on `SIGTERM` or Ctrl-C and resumes when run again.
+`scripts.blocking_gate` measures how many fours a checkpoint blocks on cluttered
+boards and whether its losses come from a missed block or a double threat; a
+checkpoint is kept only if blocking holds. Architectures, settings, and results
+are in [docs/ppo-pretrained-bots.md](docs/ppo-pretrained-bots.md).
 
 ### Extending the framework
 
